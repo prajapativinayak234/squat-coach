@@ -289,7 +289,15 @@ const BONES = [[11,12],[11,23],[12,24],[23,24],[11,13],[13,15],[12,14],[14,16],[
 const $ = id => document.getElementById(id);
 const canvas = $("view"), ctx = canvas.getContext("2d");
 const video = Object.assign(document.createElement("video"), { muted: true, playsInline: true });
-let session = null, landmarker = null, loadedModel = null;
+let session = null, landmarker = null, loadedModel = null, audio = null;
+
+// a beep has no start-up delay, so a mistake is heard before the word is spoken
+function beep() {
+  if (!audio) return;
+  const osc = audio.createOscillator(), gain = audio.createGain(), at = audio.currentTime;
+  osc.frequency.value = 880; gain.gain.setValueAtTime(0.25, at); gain.gain.exponentialRampToValueAtTime(0.001, at + 0.12);
+  osc.connect(gain).connect(audio.destination); osc.start(at); osc.stop(at + 0.12);
+}
 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
@@ -327,6 +335,7 @@ async function start() {
   save("squat.settings", settings);
   const energy = settings.style === "energy";
   const voice = Coach.createVoice(speechSynthesis, SpeechSynthesisUtterance, () => performance.now(), i => setCue(i.text, i.warn));
+  try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { }
   const s = session = { voice, stopped: false };
   $("home").style.display = "none"; $("live").style.display = "block";
   $("count").textContent = "0"; $("stats").textContent = "";
@@ -378,6 +387,7 @@ async function start() {
       ctx.restore();
 
       for (const e of coach.update(points, w, h, t)) {
+        if (e.type === "say" && e.warn) beep();
         if (e.type === "say") voice.say(e.text, e.pri, { warn: e.warn, rate: energy ? 1.2 : 1.0, pitch: energy ? 1.1 : 0.95 });
         if (e.type === "rep") $("count").textContent = e.reps;
         if (e.type === "profile") { save("squat.profile", e.profile); $("learn").checked = false; }
