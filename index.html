@@ -44,7 +44,10 @@
   #count{font-size:96px;font-weight:800;line-height:1;text-shadow:0 2px 10px #000}
   #exName{font-size:15px;font-weight:700}
   #stats{font-size:12px;text-align:right;background:#000a;padding:6px 8px;border-radius:8px;white-space:pre-line}
-  #mini{width:170px;height:128px;border-radius:12px;margin-top:8px;display:none;border:1px solid #fff3}
+  #light{display:none;font-size:22px;font-weight:800;padding:8px 14px;border-radius:999px;margin-top:8px;text-align:center}
+  #light.good{display:block;background:#1f9d55;color:#fff}
+  #light.bad{display:block;background:#ff3b30;color:#fff}
+  #mini{width:240px;height:180px;border-radius:12px;margin-top:8px;display:none;border:1px solid #fff3}
   #cue{font-size:32px;font-weight:800;text-align:center;background:#000b;border-radius:14px;padding:12px;margin-bottom:10px}
   #cue.warn{background:var(--warn);color:#241600}
   #stop{pointer-events:auto;width:100%;background:#d94a4a}
@@ -118,13 +121,12 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
 <section id="live">
   <canvas id="view"></canvas>
   <div id="hud">
-    <div id="top"><div><div id="exName"></div><div id="count">0</div><div id="setNo"></div><div id="missed"></div></div><div><div id="stats"></div><canvas id="mini"></canvas></div></div>
+    <div id="top"><div><div id="exName"></div><div id="count">0</div><div id="setNo"></div><div id="missed"></div></div><div><div id="stats"></div><div id="light"></div><canvas id="mini"></canvas></div></div>
     <div><div id="cue">Loading…</div><button id="skip">Skip rest</button><button id="stop">Stop</button></div>
   </div>
 </section>
 
-<script id="core">
-/* Coaching rules. No camera or browser code here, so it can be tested alone. */
+<script id="core">/* Coaching rules. No camera or browser code here, so it can be tested alone. */
 (function (root) {
   const SIDES = { L: [11, 23, 25, 27, 29, 31], R: [12, 24, 26, 28, 30, 32] };
   const deg = r => r * 180 / Math.PI;
@@ -132,16 +134,31 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
 
   function measure(p, w, h) {
     const score = s => s.slice(0, 4).reduce((t, i) => t + p[i].v, 0);
-    const [sh, hip, knee, ankle, heel, toe] = (score(SIDES.L) >= score(SIDES.R) ? SIDES.L : SIDES.R).map(i => p[i]);
+    const idx = score(SIDES.L) >= score(SIDES.R) ? SIDES.L : SIDES.R;
+    const [sh, hip, knee, ankle, heel, toe] = idx.map(i => p[i]);
     const visible = [sh, hip, knee, ankle].every(q => q.v > 0.5 && q.x > 0 && q.x < w && q.y > 0 && q.y < h);
     const torso = dist(sh, hip) || 1, shin = dist(knee, ankle) || 1;
+    // which way the toes point (+1 right, -1 left); falls back to the nose
+    const dir = heel.v > 0.5 && toe.v > 0.5 && Math.abs(toe.x - heel.x) > 0.15 * shin ? Math.sign(toe.x - heel.x) : (Math.sign(p[0].x - hip.x) || 1);
     return {
-      visible,
+      visible, idx, dir, torso,
       thigh: deg(Math.atan2(Math.abs(knee.x - hip.x), knee.y - hip.y)), // 0 standing, 90 parallel
       lean: deg(Math.atan2(Math.abs(sh.x - hip.x), hip.y - sh.y)),
+      shin: deg(Math.atan2(Math.abs(knee.x - ankle.x), ankle.y - knee.y)), // forward tilt of the shin
       front: Math.abs(p[11].x - p[12].x) / torso,
-      heel: heel.v > 0.6 && toe.v > 0.6 ? (toe.y - heel.y) / shin : null
+      heel: heel.v > 0.6 && toe.v > 0.6 ? (toe.y - heel.y) / shin : null,
+      neck: neckAngle(p, idx === SIDES.L ? 7 : 8, sh, hip, dir),
+      kneeOver: toe.v > 0.6 ? (knee.x - toe.x) * dir / shin : null // how far the knee passes the toes, in shin lengths
     };
+  }
+  // how far the head tips from the line of the back: + forward (looking down), - back (looking up)
+  function neckAngle(p, earI, sh, hip, dir) {
+    const ear = p[earI];
+    if (!ear || ear.v < 0.5) return null;
+    const face = dir || Math.sign(p[0].x - ear.x) || 1;
+    const a1 = Math.atan2((sh.x - hip.x) * face, hip.y - sh.y), a2 = Math.atan2((ear.x - sh.x) * face, sh.y - ear.y);
+    let d = deg(a2 - a1); if (d > 180) d -= 360; if (d < -180) d += 360;
+    return d;
   }
 
   const LINES = {
@@ -168,13 +185,23 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
     const lines = LINES[opt.style] || LINES.energy;
     const target = opt.target || 10;
     let depth = (opt.profile && opt.profile.depth) || 80;
-    let leanMax = (opt.profile && opt.profile.lean) || 50;
+    let leanMax = Math.min(50, (opt.profile && opt.profile.lean) || 50); // a learned limit never loosens the back check
     let learning = !!opt.learn, samples = [];
     let phase = "setup", reps = 0, misses = 0, streak = 0, clean = 0, rep = null, standingSince = null, lostSince = null, frontSince = null, setupBend = false, slowAt = -9;
     let heelBase = 0, heelSamples = [], lastActivity = 0, lastLine = "", out = [], downStart = null;
     const log = [];
     const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
-    const lastSaid = {}, faults = { depth: 0, lean: 0, heel: 0 };
+    const lastSaid = {}, faults = { depth: 0, lean: 0, heel: 0, knees: 0, head: 0 }, hold = {};
+    let live = { parts: [] }, pendingFaults = new Set();
+    const REPEAT = 2000, GAP = 1200; // repeat a cue while the mistake lasts, but never back to back
+    // speak a correction now, and again every REPEAT ms while it lasts
+    const correct = (key, fault, text, t) => {
+      if (rep) rep.faults.add(fault); else pendingFaults.add(fault);
+      if (lastSaid.warn !== undefined && t - lastSaid.warn < GAP) return;
+      if (lastSaid["f_" + key] !== undefined && t - lastSaid["f_" + key] < REPEAT) return;
+      lastSaid.warn = lastSaid["f_" + key] = t;
+      say(text, 3, true);
+    };
 
     const pick = list => { const c = list.filter(x => x !== lastLine); lastLine = c[Math.floor(Math.random() * c.length)]; return lastLine; };
     const say = (text, pri, warn) => out.push({ type: "say", text, pri, warn: !!warn });
@@ -196,8 +223,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
         samples.push(r);
         if (samples.length < CALIB_REPS) { say(WORDS[samples.length] + ".", 2); return; }
         const mid = key => samples.map(s => s[key]).sort((a, b) => a - b)[1];
-        depth = Math.round(Math.min(95, Math.max(65, mid("max") - 6)));
-        leanMax = Math.round(Math.min(60, Math.max(40, mid("maxLean") + 10)));
+        depth = Math.round(Math.min(95, Math.max(75, mid("max") - 6)));
         learning = false;
         out.push({ type: "profile", profile: { depth, lean: leanMax } });
         say("Got your depth. Now the real set. " + target + " reps.", 2);
@@ -213,8 +239,8 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
         down: round(down, 1), up: round(up, 1), faults: [...r.faults], fast });
       if (!good) {
         out.push({ type: "miss", misses });
-        const fix = { depth: "Go lower.", lean: "Keep your chest up.", heel: "Keep your heels down." };
-        say("Not counted. " + ["depth", "heel", "lean"].filter(f => r.faults.has(f)).map(f => fix[f])[0], 3, true);
+        const fix = { depth: "Go lower.", lean: "Keep your back straight.", heel: "Keep your heels down.", knees: "Bend your knees and sit back.", head: "Keep your head up." };
+        say("Not counted. " + ["depth", "heel", "knees", "lean", "head"].filter(f => r.faults.has(f)).map(f => fix[f])[0], 3, true);
         if (streak >= MAX_MISSES) finishSet();
         return;
       }
@@ -232,7 +258,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
     function finishSet() {
       phase = "done";
       const worst = Object.keys(faults).sort((a, b) => faults[b] - faults[a])[0];
-      const tip = { depth: "Next set, go a little deeper.", lean: "Next set, keep your chest higher.", heel: "Next set, press through your heels." }[worst];
+      const tip = { depth: "Next set, go a little deeper.", lean: "Next set, keep your back straight and chest up.", heel: "Next set, press through your heels.", knees: "Next set, sit your hips back and down, knees over your feet.", head: "Next set, keep your eyes forward and your neck in line with your back." }[worst];
       let text = opt.strict ? summary(lines, reps, misses, streak) : lines.done + " " + clean + " clean out of " + reps + ".";
       if (faults[worst]) text += " " + tip;
       if (opt.lastClean !== undefined && reps === target && clean > opt.lastClean) text += " Better than last time.";
@@ -247,6 +273,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       const m = points ? measure(points, w, h) : null;
       if (m && opt.feet === false) m.heel = null; // the lite model is too rough at the feet to judge heels
 
+      live = { parts: [] };
       if (!m || !m.visible) {
         standingSince = null;
         if (lostSince === null) lostSince = t;
@@ -277,47 +304,63 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
         return out;
       }
 
+      // live form checks, every frame, from the first bend to the last
+      const bent = m.thigh > 45;
+      const idealLean = Math.max(15, Math.min(45, m.shin + 8)); // back roughly parallel to the shins
+      const heelUp = held(hold, "heel", m.heel !== null && m.heel - heelBase > 0.14, t, 300);
+      const hinge = held(hold, "hinge", m.thigh < 35 && m.lean > 40, t, 300); // folding at the waist, knees hardly bent
+      const backBad = held(hold, "back", m.lean > leanMax || (bent && m.lean > 35 && m.lean - m.shin > 22), t, 200);
+      const hipsFirst = held(hold, "rise", !!rep && rep.up && m.thigh > 40 && m.lean > rep.bottomLean + 12, t, 200);
+      const kneesFwd = held(hold, "kfwd", m.thigh > 40 && m.kneeOver !== null && m.kneeOver > 0.45, t, 300);
+      const headDown = held(hold, "hdown", m.neck !== null && m.neck > 30, t, 500);
+      // every mistake that holds right now: its body part goes red and its cue is spoken (most important first)
+      const parts = [];
+      const fix = (on, part, key, fault, text) => { if (on) { parts.push(part); correct(key, fault, text, t); } };
+      fix(heelUp, "foot", "heel", "heel", "Heels down. Weight on your heels.");
+      fix(hinge, "knee", "hinge", "knees", "Bend your knees. Sit down, don't fold forward.");
+      fix(!hinge && backBad, "back", "back", "lean", "Back straight. Chest up.");
+      fix(!hinge && !backBad && hipsFirst, "back", "rise", "lean", "Chest up as you stand. Hips and chest together.");
+      fix(kneesFwd && !heelUp, "shin", "kfwd", "knees", "Knees too far forward. Push your hips back.");
+      fix(headDown, "head", "hdown", "head", "Head up. Eyes forward.");
       if (!rep) {
         if (m.thigh <= 20) downStart = null; else if (downStart === null) downStart = t;
         if (m.thigh < 15 && m.heel !== null) heelBase = 0.8 * heelBase + 0.2 * m.heel; // keep the flat-foot baseline fresh between reps
-        if (m.thigh > 30) rep = { max: m.thigh, maxLean: m.lean, maxHeel: 0, low: m.thigh, up: false, faults: new Set(), t0: downStart ?? t, bottomAt: t };
-        else sayEvery("idle", 8000, Math.max(t, lastActivity), pick(lines.idle), 1);
-        if (!rep) return out;
+        if (m.thigh > 30) {
+          rep = { max: m.thigh, maxLean: m.lean, maxHeel: 0, low: m.thigh, up: false, faults: pendingFaults, t0: downStart ?? t, bottomAt: t, bottomLean: m.lean };
+          pendingFaults = new Set();
+        } else if (!parts.length) sayEvery("idle", 8000, Math.max(t, lastActivity), pick(lines.idle), 1);
       }
-      lastActivity = t;
-      lastSaid.idle = t;
-      if (m.thigh > rep.max) { rep.max = m.thigh; rep.bottomAt = t; }
-      if (m.heel !== null) rep.maxHeel = Math.max(rep.maxHeel, m.heel - heelBase);
-      rep.maxLean = Math.max(rep.maxLean, m.lean);
-
-      if (!learning) {
-        // most important fault first; one cue per frame, once per rep
-        const heelUp = held(rep, "heelSince", m.heel !== null && m.heel - heelBase > 0.14, t, 300);
-        const leaning = held(rep, "leanSince", m.lean > leanMax, t, 200);
-        if (heelUp && !rep.faults.has("heel")) { rep.faults.add("heel"); say("Heels down.", 3, true); }
-        else if (leaning && !rep.faults.has("lean")) { rep.faults.add("lean"); say("Chest up.", 3, true); }
+      if (rep) {
+        lastActivity = t;
+        lastSaid.idle = t;
+        if (m.thigh > rep.max) { rep.max = m.thigh; rep.bottomAt = t; rep.bottomLean = m.lean; }
+        if (m.heel !== null) rep.maxHeel = Math.max(rep.maxHeel, m.heel - heelBase);
+        rep.maxLean = Math.max(rep.maxLean, m.lean);
 
         if (!rep.up && m.thigh < rep.max - 10) {
           rep.up = true; rep.low = m.thigh;
-          if (rep.max < depth && rep.max >= 40) { rep.faults.add("depth"); say("Lower.", 3, true); }
+          if (rep.max < depth && rep.max >= 40 && !learning) { rep.faults.add("depth"); rep.shallow = true; lastSaid.warn = t; say("Bend your knees more. Go lower.", 3, true); }
         } else if (rep.up) {
           rep.low = Math.min(rep.low, m.thigh);
           if (m.thigh > rep.low + 8) rep.up = false; // went back down
         }
-        if (rep.faults.has("depth") && m.thigh >= depth) { rep.faults.delete("depth"); say("That's it.", 3); }
+        if (rep.faults.has("depth") && m.thigh >= depth) { rep.faults.delete("depth"); rep.shallow = false; say("That's it.", 3); }
+        if (rep.shallow && rep.up && !parts.length) parts.push("knee");
       }
+      live = { parts, idx: m.idx, dir: m.dir, torso: m.torso, idealLean, lean: m.lean, thigh: m.thigh, depth, inRep: !!rep,
+        u: Math.max(0, Math.min(1, m.thigh / 92)), shallow: !!(rep && rep.shallow) };
 
-      if (m.thigh < 20) { finishRep(t); downStart = null; }
+      if (rep && m.thigh < 20) { finishRep(t); downStart = null; }
       return out;
     }
 
-    return { update, get state() { return { phase, reps, clean, misses, learning, depth, leanMax }; },
+    return { update, get live() { return live; }, get state() { return { phase, reps, clean, misses, learning, depth, leanMax }; },
       partial: () => ({ reps, clean, misses, faults: Object.assign({}, faults), log, depthTarget: depth, leanLimit: leanMax }) };
   }
 
 
   /* ---------- push-up, curl, press, lunge: one rep engine on a signal s (low at rest, high at the working end) ---------- */
-  const J = [{ sh: 11, el: 13, wr: 15, hip: 23, kn: 25, an: 27 }, { sh: 12, el: 14, wr: 16, hip: 24, kn: 26, an: 28 }];
+  const J = [{ sh: 11, el: 13, wr: 15, hip: 23, kn: 25, an: 27, ear: 7, heel: 29, toe: 31 }, { sh: 12, el: 14, wr: 16, hip: 24, kn: 26, an: 28, ear: 8, heel: 30, toe: 32 }];
   const angAt = (a, b, c) => {
     const x1 = a.x - b.x, y1 = a.y - b.y, x2 = c.x - b.x, y2 = c.y - b.y;
     const d = Math.hypot(x1, y1) * Math.hypot(x2, y2) || 1;
@@ -347,7 +390,10 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       visible: seen([sh, el, wr, hip, end], w, h), s: 180 - elbow, elbow, tilt, dev,
       bend: 180 - angAt(sh, hip, end), hands: (wr.x - sh.x) * facing / (dist(sh, el) || 1),
       knee: angAt(hip, p[j.kn], p[j.an]),
+      kneeSeen: p[j.kn].v > 0.5 && p[j.an].v > 0.5,
       front: dist(p[11], p[12]) / (dist(sh, hip) || 1),
+      // head drop: how far the ear sits below the shoulder-to-feet line, in body lengths
+      head: p[j.ear].v > 0.5 && Math.abs(end.x - sh.x) > 1e-3 ? (p[j.ear].y - (sh.y + (end.y - sh.y) * (p[j.ear].x - sh.x) / (end.x - sh.x))) / body : null,
       ready: tilt < 40 && elbow > 145, inPose: tilt < 50
     };
   }
@@ -359,6 +405,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
     return {
       visible: seen([sh, el, wr, hip], w, h), s: 180 - elbow, elbow, lean,
       upper: deg(Math.atan2(Math.abs(el.x - sh.x), el.y - sh.y)),
+      neck: neckAngle(p, j.ear, sh, hip),
       front: Math.abs(p[11].x - p[12].x) / torso,
       ready: upright && elbow > 140, inPose: upright
     };
@@ -370,6 +417,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
     const upright = hip.y > sh.y && Math.abs(lean) < 30;
     return {
       visible: seen([sh, el, wr, hip], w, h), s, lean, elbow: angAt(sh, el, wr),
+      neck: neckAngle(p, j.ear, sh, hip), reach: (wr.x - sh.x) * (Math.sign(p[0].x - sh.x) || 1) / torso,
       front: 0, ready: upright && s > -15 && s < 45 && wr.y < el.y, inPose: upright
     };
   }
@@ -381,7 +429,13 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
     const kneeMin = Math.min(k1, k2), split = Math.abs(p[27].x - p[28].x) / shin;
     return {
       visible: seen([sh, hip, p[j.kn], p[j.an]], w, h) && seen([p[o.kn], p[o.an]], w, h, 0.3),
-      s: 180 - kneeMin, kneeMin, split, lean,
+      s: 180 - kneeMin, kneeMin, split, lean, neck: neckAngle(p, j.ear, sh, hip),
+      // front leg: the one whose foot is further toward where the nose points
+      ...(() => {
+        const face = Math.sign(p[0].x - hip.x) || 1, f = (p[27].x - p[28].x) * face > 0 ? J[0] : J[1];
+        const fk = p[f.kn], fa = p[f.an], ft = p[f.toe], fh = p[f.heel], fs = dist(fk, fa) || 1;
+        return { kneeOver: ft.v > 0.6 ? (fk.x - ft.x) * face / fs : null, frontHeel: fh.v > 0.6 && ft.v > 0.6 ? (ft.y - fh.y) / fs : null };
+      })(),
       front: Math.abs(p[11].x - p[12].x) / (dist(sh, hip) || 1),
       ready: split > 0.7 && lean < 25 && kneeMin > 138, inPose: hip.y < p[j.kn].y && lean < 45
     };
@@ -394,13 +448,15 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       lost: "Move the phone back. I need your whole body, side-on.",
       turnCue: "Turn side-on to the phone.", setupCue: "Get into a plank, side-on, arms straight.",
       resumeCue: "Back into your plank when you're ready.",
-      depthCue: "Lower.", depthTip: "Next set, go a little lower.",
+      depthCue: "Bend your elbows more. Chest lower.", depthTip: "Next set, go a little lower.", depthPart: "arm",
       returnCue: "Push all the way up.", returnTip: "Next set, straighten your arms at the top.",
       slowCue: "Slower on the way down.",
-      setupChecks: [{ key: "hands", test: m => Math.abs(m.hands) > 0.9, cue: "Hands under your shoulders." }],
       checks: [
-        { key: "sag", test: m => m.dev > 0.07, hold: 300, cue: "Hips up.", tip: "Next set, squeeze your belly so your hips don't sag." },
-        { key: "pike", test: m => m.dev < -0.10, hold: 300, cue: "Hips down.", tip: "Next set, keep your hips in line with your shoulders." }],
+        { key: "sag", part: "hips", test: m => m.dev > 0.07, hold: 300, cue: "Hips sagging. Lift them in line.", tip: "Next set, squeeze your belly so your hips don't sag." },
+        { key: "pike", part: "hips", test: m => m.dev < -0.10, hold: 300, cue: "Hips too high. Lower them in line.", tip: "Next set, keep your hips in line with your shoulders." },
+        { key: "legs", part: "knee", test: (m, b, r, o) => !o.knees && m.kneeSeen && m.knee < 150, hold: 400, cue: "Legs straight. Lock your knees.", tip: "Next set, keep your legs straight and tight." },
+        { key: "hands", part: "forearm", test: m => m.elbow > 140 && Math.abs(m.hands) > 0.9, hold: 500, cue: "Wrists under your shoulders.", tip: "Next set, put your hands right under your shoulders." },
+        { key: "head", part: "head", test: m => m.head !== null && (m.head > 0.06 || m.head < -0.12), hold: 500, cue: "Keep your head in line with your back.", tip: "Next set, look at the floor just ahead of your hands." }],
       track: (r, m) => { r.bend = Math.max(r.bend || 0, m.bend); },
       log: r => ({ elbow: Math.round(180 - r.peak), bend: Math.round(r.bend || 0) })
     },
@@ -409,13 +465,14 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       lost: "Step back. I need to see you from head to hips.",
       turnCue: "Turn side-on to the phone.", setupCue: "Stand tall, side-on, arms straight down.",
       resumeCue: "Stand tall when you're ready.",
-      depthCue: "All the way up.", depthTip: "Next set, curl all the way up and squeeze.",
+      depthCue: "All the way up.", depthTip: "Next set, curl all the way up and squeeze.", depthPart: "forearm",
       returnCue: "Lower all the way down.", returnTip: "Next set, straighten your arms fully at the bottom.",
       slowCue: "Lower slower.",
       base: list => ({ lean: avg(list, "lean") }),
       checks: [
-        { key: "swing", test: (m, b) => Math.abs(m.lean - b.lean) > 12, hold: 200, cue: "Don't swing. Stand still.", tip: "Next set, stand still and lift with your arms only." },
-        { key: "drift", test: m => m.upper > 32, hold: 300, cue: "Elbows by your sides.", tip: "Next set, keep your elbows pinned to your sides." }],
+        { key: "swing", part: "back", test: (m, b) => Math.abs(m.lean - b.lean) > 12, hold: 200, cue: "Don't swing. Keep your back still.", tip: "Next set, stand still and lift with your arms only." },
+        { key: "drift", part: "arm", test: m => m.upper > 32, hold: 300, cue: "Elbows by your sides.", tip: "Next set, keep your elbows pinned to your sides." },
+        { key: "head", part: "head", test: m => m.neck !== null && m.neck > 40, hold: 600, cue: "Head up. Look forward.", tip: "Next set, keep your eyes forward." }],
       log: r => ({ elbow: Math.round(180 - r.peak) })
     },
     press: {
@@ -423,11 +480,14 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       lost: "Step back. I need to see your hands and hips.",
       turnCue: "", setupCue: "Stand tall, weights at your shoulders.",
       resumeCue: "Stand tall when you're ready.",
-      depthCue: "All the way up.", depthTip: "Next set, press until your arms are straight.",
+      depthCue: "All the way up. Straighten your arms.", depthTip: "Next set, press until your arms are straight.", depthPart: "forearm",
       returnCue: "Bring them back to your shoulders.", returnTip: "Next set, lower to shoulder height each rep.",
       slowCue: "Lower slower.",
       base: list => ({ lean: avg(list, "lean") }),
-      checks: [{ key: "arch", test: (m, b) => b.lean - m.lean > 10, hold: 300, cue: "Ribs down. Don't lean back.", tip: "Next set, squeeze your glutes so your back stays flat." }],
+      checks: [
+        { key: "arch", part: "back", test: (m, b) => b.lean - m.lean > 10, hold: 300, cue: "Ribs down. Don't lean back.", tip: "Next set, squeeze your glutes so your back stays flat." },
+        { key: "path", part: "forearm", test: m => m.s > 70 && Math.abs(m.reach) > 0.45, hold: 300, cue: "Press straight up, over your head.", tip: "Next set, finish with the weights right above your shoulders." },
+        { key: "head", part: "head", test: m => m.neck !== null && m.neck > 40, hold: 600, cue: "Head up. Look forward.", tip: "Next set, keep your eyes forward." }],
       log: r => ({ height: Math.round(r.peak) })
     },
     lunge: {
@@ -435,10 +495,14 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       lost: "Step back. I need to see you head to toe.",
       turnCue: "Turn side-on to the phone.", setupCue: "Step one foot back into a split stance, side-on.",
       resumeCue: "Back into your split stance when you're ready.",
-      depthCue: "Lower. Back knee to the floor.", depthTip: "Next set, lower until your back knee nearly touches the floor.",
+      depthCue: "Bend your knees more. Back knee to the floor.", depthTip: "Next set, lower until your back knee nearly touches the floor.", depthPart: "knee",
       returnCue: "Stand all the way up.", returnTip: "Next set, come all the way up each rep.",
       slowCue: "Slower on the way down.", doneExtra: "Switch legs for the next set.",
-      checks: [{ key: "lean", test: m => m.lean > 25, hold: 300, cue: "Chest up. Stay tall.", tip: "Next set, keep your torso tall." }],
+      checks: [
+        { key: "lean", part: "back", test: m => m.lean > 25, hold: 300, cue: "Back straight. Chest up.", tip: "Next set, keep your torso tall." },
+        { key: "knee", part: "shin", test: m => m.s > 40 && m.kneeOver !== null && m.kneeOver > 0.4, hold: 300, cue: "Front knee over your ankle, not past your toes.", tip: "Next set, take a longer step so your front knee stays over your ankle." },
+        { key: "heel", part: "foot", test: m => m.frontHeel !== null && m.frontHeel > 0.15, hold: 300, cue: "Front heel down.", tip: "Next set, keep your front foot flat." },
+        { key: "head", part: "head", test: m => m.neck !== null && m.neck > 45, hold: 600, cue: "Head up. Eyes forward.", tip: "Next set, keep your eyes forward." }],
       track: (r, m) => { r.lean = Math.max(r.lean || 0, m.lean); },
       log: r => ({ knee: Math.round(180 - r.peak), lean: Math.round(r.lean || 0) })
     }
@@ -449,8 +513,16 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
     const target = opt.target || 10;
     let phase = "setup", reps = 0, misses = 0, streak = 0, clean = 0, rep = null, readySince = null, lostSince = null, setupRep = false, slowAt = -9;
     let lastActivity = 0, lastLine = "", out = [], downStart = null, samples = [], base = {};
-    const log = [], lastSaid = {}, faults = { depth: 0, return: 0 };
+    const log = [], lastSaid = {}, faults = { depth: 0, return: 0 }, hold = {};
+    let live = { parts: [] }, pendingFaults = new Set();
     spec.checks.forEach(c => { faults[c.key] = 0; });
+    const correct = (key, text, t) => {
+      if (rep) rep.faults.add(key); else pendingFaults.add(key);
+      if (lastSaid.warn !== undefined && t - lastSaid.warn < 1200) return;
+      if (lastSaid["f_" + key] !== undefined && t - lastSaid["f_" + key] < 2000) return;
+      lastSaid.warn = lastSaid["f_" + key] = t;
+      say(text, 3, true);
+    };
     const tips = Object.assign({ depth: spec.depthTip, return: spec.returnTip }, ...spec.checks.map(c => ({ [c.key]: c.tip })));
     const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
     const pick = list => { const c = list.filter(x => x !== lastLine); lastLine = c[Math.floor(Math.random() * c.length)]; return lastLine; };
@@ -511,6 +583,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       out = [];
       if (phase === "done") return out;
       const m = points ? spec.measure(points, w, h, opt) : null;
+      live = { parts: [] };
       if (!m || !m.visible) {
         readySince = null;
         if (lostSince === null) lostSince = t;
@@ -547,25 +620,24 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       lastSaid.outHold = undefined;
 
       const s = m.s;
+      // live form checks, every frame: each mistake that holds turns its body part red and is spoken, again while it lasts
+      const parts = [];
+      for (const c of spec.checks) if (held(hold, c.key, c.test(m, base, rep, opt), t, c.hold || 250)) { parts.push(c.part); correct(c.key, c.cue, t); }
       if (!rep) {
         if (s <= spec.end) downStart = null; else if (downStart === null) downStart = t;
-        if (s > spec.start) rep = { peak: s, peakAt: t, t0: downStart ?? t, turned: false, low: s, lowAt: t, faults: new Set() };
-        else sayEvery("idle", 8000, Math.max(t, lastActivity), pick(lines.idle), 1);
-        if (!rep) return out;
+        if (s > spec.start) { rep = { peak: s, peakAt: t, t0: downStart ?? t, turned: false, low: s, lowAt: t, faults: pendingFaults }; pendingFaults = new Set(); }
+        else if (!parts.length) sayEvery("idle", 8000, Math.max(t, lastActivity), pick(lines.idle), 1);
+        if (!rep) { live = { parts, u: 0 }; return out; }
       }
       lastActivity = t;
       lastSaid.idle = t;
       if (s > rep.peak) { rep.peak = s; rep.peakAt = t; }
       if (spec.track) spec.track(rep, m, base);
-      for (const c of spec.checks) {
-        if (held(rep, c.key + "Since", c.test(m, base, rep), t, c.hold || 250) && !rep.faults.has(c.key)) {
-          rep.faults.add(c.key); say(c.cue, 3, true); break;
-        }
-      }
+      live = { parts, u: Math.max(0, Math.min(1, (s - spec.end) / (spec.depth - spec.end))) };
 
       if (!rep.turned && held(rep, "turnSince", s < rep.peak - spec.turn, t, 120)) {
         rep.turned = true; rep.low = s; rep.lowAt = t;
-        if (rep.peak < spec.depth && rep.peak >= spec.minPeak) { rep.faults.add("depth"); say(spec.depthCue, 3, true); }
+        if (rep.peak < spec.depth && rep.peak >= spec.minPeak) { rep.faults.add("depth"); rep.shallow = true; lastSaid.warn = t; say(spec.depthCue, 3, true); }
       } else if (rep.turned) {
         if (s < rep.low) { rep.low = s; rep.lowAt = t; }
         if (held(rep, "riseSince", s > rep.low + spec.turn, t, 250)) {
@@ -579,12 +651,13 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
           } else rep.turned = false;
         }
       }
-      if (rep.faults.has("depth") && s >= spec.depth) { rep.faults.delete("depth"); say("That's it.", 3); }
+      if (rep.faults.has("depth") && s >= spec.depth) { rep.faults.delete("depth"); rep.shallow = false; say("That's it.", 3); }
+      if (rep.shallow && rep.turned && !parts.includes(spec.depthPart)) parts.push(spec.depthPart);
       if (s < spec.end) { finishRep(t, false); downStart = null; }
       return out;
     }
 
-    return { update, get state() { return { phase, reps, clean, misses }; },
+    return { update, get live() { return live; }, get state() { return { phase, reps, clean, misses }; },
       partial: () => ({ reps, clean, misses, faults: Object.assign({}, faults), log }) };
   }
 
@@ -723,9 +796,9 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
     squat(u, mis) {
       const p = {};
       const lift = mis === "heels" ? 0.07 * u : 0;
-      const shinA = R * (mis === "heels" ? 46 : 30) * u;
-      const thighA = R * (mis === "shallow" ? 52 : 92) * u;
-      const lean = R * (3 + (mis === "lean" ? 68 : 40) * u);
+      const shinA = R * (mis === "heels" ? 46 : mis === "hinge" ? 8 : 30) * u;
+      const thighA = R * (mis === "shallow" ? 52 : mis === "hinge" ? 26 : 92) * u;
+      const lean = R * (3 + (mis === "lean" ? 68 : mis === "hinge" ? 62 : 40) * u);
       const ank = [V(0, 0.075 + lift, 0.15), V(0, 0.075 + lift, -0.15)];
       feet(p, ank, lift);
       if (lift) p.heel = ank.map(a => V(a.x - 0.04, 0.02 + lift * 1.5, a.z));
@@ -737,7 +810,8 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       const hipC = V(kc.x - B.thigh * Math.sin(thighA), kc.y + B.thigh * Math.cos(thighA), 0);
       const shC = add(hipC, mul(V(Math.sin(lean), Math.cos(lean), 0), B.torso));
       standingTop(p, hipC, shC, 0);
-      p.head = add(p.neck, mul(norm(V(Math.sin(lean * 0.55), Math.cos(lean * 0.55), 0)), 0.15));
+      const hl = mis === "headdown" ? lean + R * 75 * u : lean * 0.55;
+      p.head = add(p.neck, mul(norm(V(Math.sin(hl), Math.cos(hl), 0)), 0.15));
       const aa = R * (8 + 78 * u);
       p.el = p.sh.map(s => add(s, mul(V(Math.sin(aa), -Math.cos(aa), 0), B.ua)));
       p.wr = p.el.map(e => add(e, mul(V(Math.sin(aa + 14 * R), -Math.cos(aa + 14 * R), 0), B.fa)));
@@ -757,7 +831,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       const hipC = add(add(P, mul(d, leg)), mul(n, bend));
       standingTop(p, hipC, S, 0);
       p.neck = add(S, mul(d, 0.07));
-      p.head = add(add(p.neck, mul(d, 0.14)), mul(n, 0.02));
+      p.head = mis === "headdrop" ? add(add(p.neck, mul(d, 0.09)), mul(n, -0.11)) : add(add(p.neck, mul(d, 0.14)), mul(n, 0.02));
       if (knees) {
         p.kn = [V(P.x, P.y, 0.1), V(P.x, P.y, -0.1)];
         const a = p.kn.map(k => add(k, V(-B.shin * Math.cos(24 * R), B.shin * Math.sin(24 * R), 0)));
@@ -1250,7 +1324,33 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       lastInfo = { phase: ex.timing[c.phase][0], mistake: mi && mi[1], view };
     }
 
+    // the correct-form figure at depth u (0 top, 1 bottom), to move in step with the person
+    function follow(u) {
+      const dpr = Math.min(2, root.devicePixelRatio || 1);
+      const cw = Math.round(canvas.clientWidth * dpr) || canvas.width, ch = Math.round(canvas.clientHeight * dpr) || canvas.height;
+      if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; camKey = ""; }
+      const w = canvas.width, h = canvas.height, ui = w / 360;
+      const ex = EX[st.exercise], v = VIEWS[st.view || ex.view || "side"];
+      const key = ["follow", st.exercise, st.knees, w, h].join("|");
+      if (key !== camKey) { cam = fitCam(ex, v, w, h, null, st.knees, h * 0.16); camKey = key; }
+      const p = ex.pose(Math.max(0, Math.min(1, u)), null, st.knees);
+      drawFloor(ctx, cam, w, h);
+      drawFigure(ctx, p, cam, ex.glow, 0.3 + 0.7 * u, {});
+      const P = q => project(q, cam);
+      if (ex.line) {
+        const a = P(p.sh[0]), b = P(p.an[0] && !st.knees ? p.an[0] : p.kn[0]);
+        ctx.save(); ctx.setLineDash([8 * ui, 6 * ui]); ctx.lineWidth = 2 * ui; ctx.strokeStyle = `rgba(${GOOD},0.8)`;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.restore();
+      }
+      if (ex.angle) {
+        const A = ex.angle, j = p[A.joint][0];
+        arc(ctx, P(j), P(p[A.from][0]), P(p[A.to][0]), angleAt(j, p[A.from][0], p[A.to][0]), A.label, u > 0.92 ? GOOD : "255,255,255", cam.s);
+      }
+      pill(ctx, 10 * ui, 14 * ui, "Copy me", GOOD, ui * 1.6, "left");
+    }
+
     const api = {
+      follow,
       set(o) { Object.assign(st, o); camKey = ""; if (!running) render(0.01); },
       start() { if (running) return; running = true; t0 = performance.now(); raf = requestAnimationFrame(frame); },
       stop() { running = false; cancelAnimationFrame(raf); },
@@ -1290,10 +1390,16 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
 const VERSION = "0.10.21"; // newer 1.x builds send usage metrics to Google
 const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@" + VERSION;
 const modelUrl = m => `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task`;
+const PART_BONES = {
+  head: [[11, 7], [12, 8]], back: [[11, 23], [12, 24]], hips: [[11, 23], [12, 24], [23, 25], [24, 26]],
+  arm: [[11, 13], [12, 14]], forearm: [[13, 15], [14, 16]], knee: [[23, 25], [24, 26], [25, 27], [26, 28]],
+  shin: [[25, 27], [26, 28]], foot: [[27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]]
+};
+const PART_JOINT = { head: [7, 8], back: [23, 24], hips: [23, 24], arm: [13, 14], forearm: [15, 16], knee: [25, 26], shin: [25, 26], foot: [29, 30] };
 const BONES = [[11,12],[11,23],[12,24],[23,24],[11,13],[13,15],[12,14],[14,16],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]];
 const NAMES = { squat: "Squats", pushup: "Push-ups", curl: "Bicep curls", press: "Shoulder press", lunge: "Lunges", auto: "Auto-detect" };
 const ORDER = ["squat", "pushup", "curl", "press", "lunge"];
-const NOTES = { depth: "shallow", lean: "leaned", heel: "heels up", sag: "hips sagged", pike: "hips high", return: "partial", swing: "swung", drift: "elbows forward", arch: "leaned back" };
+const NOTES = { depth: "shallow", lean: "back bent", heel: "heels up", knees: "knees out of line", head: "head out of line", legs: "legs bent", hands: "hands not under shoulders", path: "pressed forward", knee: "knee past toes", sag: "hips sagged", pike: "hips high", return: "partial", swing: "swung", drift: "elbows forward", arch: "leaned back" };
 const COLS = {
   squat: [["Depth", r => r.depth + "°"], ["Lean", r => r.lean + "°"]],
   pushup: [["Elbow", r => r.elbow + "°"], ["Body bend", r => r.bend + "°"]],
@@ -1474,6 +1580,40 @@ async function start(file) {
   } catch (e) { if (!s.stopped) fail(e); }
 }
 
+// the person's own skeleton: green when the form is right, the wrong part red at the moment it goes wrong
+function drawBody(points, live, w, t) {
+  const lw = Math.max(4, w / 120), ok = v => v > 0.5;
+  const bad = new Set(), badJ = new Set();
+  for (const part of live.parts || []) { (PART_BONES[part] || []).forEach(b => bad.add(b.join("-"))); (PART_JOINT[part] || []).forEach(j => badJ.add(j)); }
+  const line = (a, b, col, width) => { ctx.strokeStyle = col; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(points[a].x, points[a].y); ctx.lineTo(points[b].x, points[b].y); ctx.stroke(); };
+  ctx.lineCap = "round";
+  const base = bad.size ? "rgba(255,255,255,0.75)" : "#3ddc84";
+  for (const [a, b] of BONES) if (ok(points[a].v) && ok(points[b].v)) line(a, b, base, lw);
+  for (const key of bad) { const [a, b] = key.split("-").map(Number); if (ok(points[a].v) && ok(points[b].v)) line(a, b, "#ff3b30", lw * 1.8); }
+  for (const i of [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) if (ok(points[i].v)) {
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(points[i].x, points[i].y, lw * 0.8, 0, 7); ctx.fill();
+  }
+  const pulse = 1 + 0.25 * Math.sin(t / 120);
+  for (const j of badJ) if (ok(points[j].v)) {
+    ctx.strokeStyle = "#ff3b30"; ctx.lineWidth = lw * 0.8; ctx.beginPath(); ctx.arc(points[j].x, points[j].y, lw * 4 * pulse, 0, 7); ctx.stroke();
+  }
+  // where the back should be (squat), or the straight body line (push-up)
+  const ghost = (x1, y1, x2, y2) => {
+    ctx.save(); ctx.setLineDash([lw * 2.5, lw * 1.5]); ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.lineWidth = lw * 1.2;
+    ctx.shadowColor = "#000"; ctx.shadowBlur = 6; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
+  };
+  if (live.idx && (live.parts.includes("back"))) {
+    const hip = points[live.idx[1]], a = live.idealLean * Math.PI / 180;
+    const x = hip.x + live.dir * Math.sin(a) * live.torso, y = hip.y - Math.cos(a) * live.torso;
+    ghost(hip.x, hip.y, x, y);
+    ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(x + live.dir * Math.sin(a) * live.torso * 0.28, y - Math.cos(a) * live.torso * 0.28, live.torso * 0.16, 0, 7); ctx.stroke();
+  }
+  if (live.parts.includes("hips")) {
+    const L = points[11].v + points[27].v >= points[12].v + points[28].v ? [11, 27] : [12, 28];
+    if (ok(points[L[0]].v) && ok(points[L[1]].v)) ghost(points[L[0]].x, points[L[0]].y, points[L[1]].x, points[L[1]].y);
+  }
+}
+
 // the coaching loop; `source` is the camera video (or a test video)
 function runSession(s, settings, model, source, energy) {
   const voice = s.voice;
@@ -1522,7 +1662,7 @@ function runSession(s, settings, model, source, energy) {
     const w = source.videoWidth, h = source.videoHeight, t = s.clock ? s.clock() : performance.now();
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const settingUp = !coach || coach.state.phase === "setup";
-    showMini(settingUp || !!restUntil);
+    showMini(true);
     if (settingUp || restUntil) mini.render((performance.now() - t0) / 1000);
     if (restUntil) {
       ctx.save();
@@ -1547,12 +1687,7 @@ function runSession(s, settings, model, source, energy) {
     ctx.save();
     if (settings.facing === "user") { ctx.translate(w, 0); ctx.scale(-1, 1); }
     ctx.drawImage(source, 0, 0, w, h);
-    if (points) {
-      ctx.strokeStyle = t < warnUntil ? "#ffb02e" : "#3ddc84"; ctx.lineWidth = Math.max(3, w / 160);
-      for (const [a, b] of BONES) if (points[a].v > 0.5 && points[b].v > 0.5) {
-        ctx.beginPath(); ctx.moveTo(points[a].x, points[a].y); ctx.lineTo(points[b].x, points[b].y); ctx.stroke();
-      }
-    }
+    if (points) drawBody(points, coach ? coach.live : { parts: [] }, w, t);
     ctx.restore();
 
     if (!coach) {
@@ -1565,7 +1700,7 @@ function runSession(s, settings, model, source, energy) {
       } else setCue("Start your exercise. I'm watching.");
     } else for (const e of coach.update(points, w, h, t)) {
       s.onEvent?.(Object.assign({ t }, e));
-      if (e.type === "say" && e.warn) { beep(); warnUntil = t + 900; }
+      if (e.type === "say" && e.warn) { beep(); warnUntil = t + 900; setCue(e.text, true); }
       if (e.type === "say") voice.say(e.text, e.pri, { warn: e.warn, rate: energy ? 1.2 : 1.0, pitch: energy ? 1.1 : 0.95 });
       if (e.type === "rep") $("count").textContent = e.reps;
       if (e.type === "miss") $("missed").textContent = e.misses + " not counted";
@@ -1578,6 +1713,12 @@ function runSession(s, settings, model, source, energy) {
         else $("stop").textContent = "Finish";
       }
     }
+
+    if (coach && coach.state.phase === "active") {
+      mini.follow(coach.live.u || 0);
+      const bad = (coach.live.parts || []).length > 0;
+      $("light").className = bad ? "bad" : "good"; $("light").textContent = bad ? "Fix form" : "Good form";
+    } else $("light").className = "";
 
     frames++;
     if (t - since > 1000) { fps = Math.round(frames * 1000 / (t - since)); frames = 0; since = t; }
