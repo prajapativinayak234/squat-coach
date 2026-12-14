@@ -50,6 +50,7 @@
   #stop{pointer-events:auto;width:100%;background:#d94a4a}
   #error{color:var(--warn)}
   #setNo{font-size:15px;color:var(--dim)}
+  #missed{font-size:18px;font-weight:700;color:var(--warn)}
   #skip{pointer-events:auto;width:100%;margin-bottom:8px;display:none}
   table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
   td,th{text-align:left;padding:4px 6px 4px 0;border-bottom:1px solid var(--line);vertical-align:top}
@@ -87,6 +88,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
     <label>Rest (seconds) <input id="rest" type="number" min="10" max="600" value="60" inputmode="numeric"></label>
     <label id="pushRow">Push-up type <select id="pushType"><option value="full">Full</option><option value="knees">On knees (easier)</option></select></label>
     <label id="kgRow">Weight (kg, 0 = none) <input id="kg" type="number" min="0" max="500" step="0.5" value="0" inputmode="decimal"></label>
+    <label>Only count good reps <input id="strict" type="checkbox" checked></label>
     <label>Speed coaching <input id="tempo" type="checkbox" checked></label>
     <label>Trainer <select id="style"><option value="energy">High energy</option><option value="calm">Calm</option></select></label>
     <label>Camera <select id="facing"><option value="user">Front</option><option value="environment">Back</option></select></label>
@@ -116,7 +118,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
 <section id="live">
   <canvas id="view"></canvas>
   <div id="hud">
-    <div id="top"><div><div id="exName"></div><div id="count">0</div><div id="setNo"></div></div><div><div id="stats"></div><canvas id="mini"></canvas></div></div>
+    <div id="top"><div><div id="exName"></div><div id="count">0</div><div id="setNo"></div><div id="missed"></div></div><div><div id="stats"></div><canvas id="mini"></canvas></div></div>
     <div><div id="cue">Loading…</div><button id="skip">Skip rest</button><button id="stop">Stop</button></div>
   </div>
 </section>
@@ -158,6 +160,9 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
   };
   const WORDS = ["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen","Twenty"];
   const CALIB_REPS = 3;
+  const MAX_MISSES = 5; // stop the set rather than let tired or wrongly filmed reps pile up
+  const summary = (lines, reps, misses, streak) => (streak >= MAX_MISSES ? "Five misses in a row, so let's end this set. Rest and check your camera view." : lines.done) +
+    " " + reps + " good reps." + (misses ? " " + misses + " didn't count." : "");
 
   function createCoach(opt) {
     const lines = LINES[opt.style] || LINES.energy;
@@ -165,7 +170,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
     let depth = (opt.profile && opt.profile.depth) || 80;
     let leanMax = (opt.profile && opt.profile.lean) || 50;
     let learning = !!opt.learn, samples = [];
-    let phase = "setup", reps = 0, clean = 0, rep = null, standingSince = null, lostSince = null, frontSince = null, setupBend = false, slowAt = -9;
+    let phase = "setup", reps = 0, misses = 0, streak = 0, clean = 0, rep = null, standingSince = null, lostSince = null, frontSince = null, setupBend = false, slowAt = -9;
     let heelBase = 0, heelSamples = [], lastActivity = 0, lastLine = "", out = [], downStart = null;
     const log = [];
     const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
@@ -198,13 +203,21 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
         say("Got your depth. Now the real set. " + target + " reps.", 2);
         return;
       }
-      reps++;
+      const good = !opt.strict || r.faults.size === 0;
+      if (good) { reps++; streak = 0; } else { misses++; streak++; }
       if (r.faults.size === 0) clean++;
       r.faults.forEach(f => faults[f]++);
       const down = (r.bottomAt - r.t0) / 1000, up = (t - r.bottomAt) / 1000;
       const fast = down < 0.8;
-      log.push({ rep: reps, depth: Math.round(r.max), lean: Math.round(r.maxLean), heel: round(r.maxHeel, 2),
+      log.push({ rep: good ? reps : 0, counted: good, depth: Math.round(r.max), lean: Math.round(r.maxLean), heel: round(r.maxHeel, 2),
         down: round(down, 1), up: round(up, 1), faults: [...r.faults], fast });
+      if (!good) {
+        out.push({ type: "miss", misses });
+        const fix = { depth: "Go lower.", lean: "Keep your chest up.", heel: "Keep your heels down." };
+        say("Not counted. " + ["depth", "heel", "lean"].filter(f => r.faults.has(f)).map(f => fix[f])[0], 3, true);
+        if (streak >= MAX_MISSES) finishSet();
+        return;
+      }
       out.push({ type: "rep", reps, clean });
       if (reps >= target) return finishSet();
       const left = target - reps;
@@ -220,11 +233,11 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       phase = "done";
       const worst = Object.keys(faults).sort((a, b) => faults[b] - faults[a])[0];
       const tip = { depth: "Next set, go a little deeper.", lean: "Next set, keep your chest higher.", heel: "Next set, press through your heels." }[worst];
-      let text = lines.done + " " + clean + " clean out of " + reps + ".";
+      let text = opt.strict ? summary(lines, reps, misses, streak) : lines.done + " " + clean + " clean out of " + reps + ".";
       if (faults[worst]) text += " " + tip;
       if (opt.lastClean !== undefined && reps === target && clean > opt.lastClean) text += " Better than last time.";
       if (opt.moreSets) text += " Rest now.";
-      out.push({ type: "done", reps, clean, faults: Object.assign({}, faults), log, depthTarget: depth, leanLimit: leanMax });
+      out.push({ type: "done", reps, clean, misses, faults: Object.assign({}, faults), log, depthTarget: depth, leanLimit: leanMax });
       say(text, 3);
     }
 
@@ -298,7 +311,8 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       return out;
     }
 
-    return { update, get state() { return { phase, reps, clean, learning, depth, leanMax }; } };
+    return { update, get state() { return { phase, reps, clean, misses, learning, depth, leanMax }; },
+      partial: () => ({ reps, clean, misses, faults: Object.assign({}, faults), log, depthTarget: depth, leanLimit: leanMax }) };
   }
 
 
@@ -433,7 +447,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
   function createRepCoach(spec, opt) {
     const lines = LINES[opt.style] || LINES.energy;
     const target = opt.target || 10;
-    let phase = "setup", reps = 0, clean = 0, rep = null, readySince = null, lostSince = null, setupRep = false, slowAt = -9;
+    let phase = "setup", reps = 0, misses = 0, streak = 0, clean = 0, rep = null, readySince = null, lostSince = null, setupRep = false, slowAt = -9;
     let lastActivity = 0, lastLine = "", out = [], downStart = null, samples = [], base = {};
     const log = [], lastSaid = {}, faults = { depth: 0, return: 0 };
     spec.checks.forEach(c => { faults[c.key] = 0; });
@@ -454,14 +468,22 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       const r = rep; rep = null;
       if (r.peak < spec.minPeak || t - r.t0 < 500) return;
       lastActivity = t;
-      if (partial) { r.faults.add("return"); say(spec.returnCue, 3, true); }
-      reps++;
+      if (partial) { r.faults.add("return"); if (!opt.strict) say(spec.returnCue, 3, true); }
+      const good = !opt.strict || r.faults.size === 0;
+      if (good) { reps++; streak = 0; } else { misses++; streak++; }
       if (r.faults.size === 0) clean++;
       r.faults.forEach(f => { faults[f]++; });
       const first = (r.peakAt - r.t0) / 1000, second = (t - r.peakAt) / 1000;
       const down = spec.eccentric === "first" ? first : second, up = spec.eccentric === "first" ? second : first;
       const fast = down * 1000 < spec.fastMs;
-      log.push(Object.assign({ rep: reps, down: round(down, 1), up: round(up, 1), faults: [...r.faults], fast }, spec.log(r)));
+      log.push(Object.assign({ rep: good ? reps : 0, counted: good, down: round(down, 1), up: round(up, 1), faults: [...r.faults], fast }, spec.log(r)));
+      if (!good) {
+        out.push({ type: "miss", misses });
+        const fix = Object.assign({ depth: spec.depthCue, return: spec.returnCue }, ...spec.checks.map(c => ({ [c.key]: c.cue })));
+        say("Not counted. " + fix[[...r.faults][0]], 3, true);
+        if (streak >= MAX_MISSES) finishSet();
+        return;
+      }
       out.push({ type: "rep", reps, clean });
       if (reps >= target) return finishSet();
       const left = target - reps;
@@ -476,12 +498,12 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
     function finishSet() {
       phase = "done";
       const worst = Object.keys(faults).sort((a, b) => faults[b] - faults[a])[0];
-      let text = lines.done + " " + clean + " clean out of " + reps + ".";
+      let text = opt.strict ? summary(lines, reps, misses, streak) : lines.done + " " + clean + " clean out of " + reps + ".";
       if (faults[worst]) text += " " + tips[worst];
       if (opt.lastClean !== undefined && reps === target && clean > opt.lastClean) text += " Better than last time.";
       if (spec.doneExtra && opt.moreSets) text += " " + spec.doneExtra;
       if (opt.moreSets) text += " Rest now.";
-      out.push({ type: "done", reps, clean, faults: Object.assign({}, faults), log });
+      out.push({ type: "done", reps, clean, misses, faults: Object.assign({}, faults), log });
       say(text, 3);
     }
 
@@ -562,7 +584,8 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       return out;
     }
 
-    return { update, get state() { return { phase, reps, clean }; } };
+    return { update, get state() { return { phase, reps, clean, misses }; },
+      partial: () => ({ reps, clean, misses, faults: Object.assign({}, faults), log }) };
   }
 
   /* Watches the first moves and names the exercise. */
@@ -1361,7 +1384,7 @@ function readSettings() {
   return {
     exercise, target: Math.min(50, Math.max(1, +$("target").value || 10)), style: $("style").value, facing: $("facing").value, model: $("model").value,
     sets: Math.min(10, Math.max(1, Math.round(+$("sets").value) || 1)), rest: Math.min(600, Math.max(10, +$("rest").value || 60)),
-    kg: Math.min(500, Math.max(0, +$("kg").value || 0)), tempo: $("tempo").checked, knees: $("pushType").value === "knees"
+    kg: Math.min(500, Math.max(0, +$("kg").value || 0)), tempo: $("tempo").checked, strict: $("strict").checked, knees: $("pushType").value === "knees"
   };
 }
 function saveSettings() { save("squat.settings", readSettings()); }
@@ -1376,22 +1399,23 @@ function showHome() {
     $("logTitle").textContent = `Last ${NAMES[ex].toLowerCase()} set, rep by rep`;
     const cols = COLS[ex];
     $("log").innerHTML = "<tr><th>Rep</th>" + cols.map(c => `<th>${c[0]}</th>`).join("") + "<th>Down</th><th>Notes</th></tr>" + lastLog.map(r => {
-      const notes = r.faults.map(f => NOTES[f] || f).concat(r.fast ? ["fast"] : []);
-      return `<tr><td>${+r.rep}</td>${cols.map(c => `<td>${c[1](r).replace(/[^0-9°%.-]/g, "")}</td>`).join("")}<td>${+r.down}s</td><td>${notes.join(", ") || "clean"}</td></tr>`;
+      const notes = r.faults.map(f => NOTES[f] || f).concat(r.fast ? ["fast"] : [], r.counted === false ? ["not counted"] : []);
+      return `<tr><td>${r.counted === false ? "✗" : +r.rep}</td>${cols.map(c => `<td>${c[1](r).replace(/[^0-9°%.-]/g, "")}</td>`).join("")}<td>${+r.down}s</td><td>${notes.join(", ") || "clean"}</td></tr>`;
     }).join("");
     $("logNote").textContent = LOGNOTE[ex];
   }
   $("history").textContent = list.length
-    ? list.slice(-6).reverse().map(s => `${new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} ${NAMES[exOf(s)]}: ${s.clean} clean of ${s.reps}${s.kg ? " at " + s.kg + " kg" : ""}`).join(" · ")
+    ? list.slice(-6).reverse().map(s => `${new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} ${NAMES[exOf(s)]}: ${s.clean} clean of ${s.reps}${s.misses ? ", " + s.misses + " not counted" : ""}${s.kg ? " at " + s.kg + " kg" : ""}`).join(" · ")
     : "No sets yet.";
   const p = load("squat.profile", null);
-  $("depthNote").textContent = p ? "Using your learned squat depth." : "Using standard squat depth (near knee level).";
+  $("depthNote").textContent = p ? `Using your learned squat depth: ${+p.depth}° (90° = hips level with knees).` : "Using standard squat depth (near knee level).";
 }
 
 function restoreSettings() {
   const s = load("squat.settings", null);
   if (s) for (const k of ["target", "style", "facing", "model", "sets", "rest", "kg"]) if (s[k] !== undefined) $(k).value = s[k];
   if (s && s.tempo !== undefined) $("tempo").checked = s.tempo;
+  if (s && s.strict !== undefined) $("strict").checked = s.strict;
   if (s && s.knees) $("pushType").value = "knees";
   if (s && (NAMES[s.exercise])) exercise = s.exercise;
 }
@@ -1425,7 +1449,7 @@ async function start(file) {
   const s = session = { voice, stopped: false, test: !!file };
   guide.stop(); clearInterval(autoTimer);
   $("home").style.display = "none"; $("live").style.display = "block";
-  $("count").textContent = "0"; $("stats").textContent = "";
+  $("count").textContent = "0"; $("stats").textContent = ""; $("missed").textContent = "";
   $("exName").textContent = NAMES[settings.exercise];
   // must run inside the tap, or iPhone keeps the page silent
   voice.say("Loading your coach.", 1);
@@ -1456,9 +1480,9 @@ function runSession(s, settings, model, source, energy) {
   let smooth, setNo = 0, restUntil = null, warned = false, learn = $("learn").checked && settings.exercise === "squat", warnUntil = 0;
   const t0 = performance.now();
   const makeCoach = () => {
-    const same = load("squat.history", []).filter(h => exOf(h) === current && h.target === settings.target && (h.kg || 0) === settings.kg).at(-1);
+    const same = load("squat.history", []).filter(h => !h.partial && exOf(h) === current && h.target === settings.target && (h.kg || 0) === settings.kg).at(-1);
     coach = Coach.createExerciseCoach(current, {
-      target: settings.target, style: settings.style, tempo: settings.tempo, learn: learn && current === "squat", moreSets: setNo < settings.sets,
+      target: settings.target, style: settings.style, tempo: settings.tempo, strict: settings.strict, learn: learn && current === "squat", moreSets: setNo < settings.sets,
       profile: load("squat.profile", null), lastClean: same?.clean, knees, feet: settings.model !== "lite", readyMs: settings.exercise === "auto" ? 250 : 1000
     });
     $("exName").textContent = NAMES[current];
@@ -1469,9 +1493,17 @@ function runSession(s, settings, model, source, energy) {
     if (settings.exercise === "auto") { coach = null; current = null; detector = Coach.createDetector(); $("exName").textContent = "Auto-detect"; mini.set({ exercise: "squat" }); }
     else makeCoach();
     smooth = Coach.createSmoother();
-    $("count").textContent = "0"; $("skip").style.display = "none";
+    $("count").textContent = "0"; $("missed").textContent = ""; $("skip").style.display = "none";
     $("setNo").textContent = `Set ${setNo} of ${settings.sets}` + (settings.kg && current !== "pushup" ? ` · ${settings.kg} kg` : "");
   };
+  const record = (r, partial) => {
+    if (!s.test) save("squat.history", load("squat.history", []).concat({
+      at: Date.now(), ex: current, reps: r.reps, clean: r.clean, misses: r.misses, faults: r.faults, target: settings.target, set: setNo, kg: current === "pushup" ? 0 : settings.kg,
+      knees: current === "pushup" ? knees : undefined, depthTarget: r.depthTarget, leanLimit: r.leanLimit, fps: s.fps, log: r.log, partial
+    }).slice(-300));
+  };
+  // keep the rep log when a set is stopped early
+  s.savePartial = () => { if (coach && coach.state.phase === "active" && coach.partial().log.length) record(coach.partial(), true); };
   nextSet();
   s.skip = () => { if (restUntil) restUntil = performance.now(); };
   model.detectForVideo(source, performance.now());
@@ -1535,13 +1567,11 @@ function runSession(s, settings, model, source, energy) {
       if (e.type === "say" && e.warn) { beep(); warnUntil = t + 900; }
       if (e.type === "say") voice.say(e.text, e.pri, { warn: e.warn, rate: energy ? 1.2 : 1.0, pitch: energy ? 1.1 : 0.95 });
       if (e.type === "rep") $("count").textContent = e.reps;
+      if (e.type === "miss") $("missed").textContent = e.misses + " not counted";
       if (e.type === "profile") { save("squat.profile", e.profile); $("learn").checked = false; }
       if (e.type === "done") {
         $("count").textContent = e.reps;
-        if (!s.test) save("squat.history", load("squat.history", []).concat({
-          at: Date.now(), ex: current, reps: e.reps, clean: e.clean, faults: e.faults, target: settings.target, set: setNo, kg: current === "pushup" ? 0 : settings.kg,
-          knees: current === "pushup" ? knees : undefined, depthTarget: e.depthTarget, leanLimit: e.leanLimit, fps, log: e.log
-        }).slice(-300));
+        record(e);
         learn = false;
         if (setNo < settings.sets) { restUntil = t + settings.rest * 1000; $("skip").style.display = "block"; }
         else $("stop").textContent = "Finish";
@@ -1566,6 +1596,7 @@ function release(s) {
 function stop() {
   const s = session; if (!s) return;
   session = null; s.stopped = true;
+  s.savePartial?.();
   cancelAnimationFrame(s.frame); release(s); s.voice.stop();
   $("live").style.display = "none"; $("home").style.display = "block";
   $("stop").textContent = "Stop"; $("mini").style.display = "none";
@@ -1599,7 +1630,7 @@ $("backup").onclick = () => {
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([data], { type: "application/json" })), download: "squat-backup.json" });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
-for (const id of ["target", "sets", "rest", "kg", "style", "facing", "model", "tempo"]) $(id).addEventListener("change", saveSettings);
+for (const id of ["target", "sets", "rest", "kg", "style", "facing", "model", "tempo", "strict"]) $(id).addEventListener("change", saveSettings);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { stop(); guide.stop(); stopReading(); }
   else if (!session) guide.start();
