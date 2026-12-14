@@ -29,6 +29,10 @@
   #cue.warn{background:var(--warn);color:#241600}
   #stop{pointer-events:auto;width:100%;background:#d94a4a}
   #error{color:var(--warn)}
+  #setNo{font-size:15px;color:var(--dim)}
+  #skip{pointer-events:auto;width:100%;margin-bottom:8px;display:none}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+  td,th{text-align:left;padding:4px 6px 4px 0;border-bottom:1px solid var(--line);vertical-align:top}
 </style>
 </head>
 <body>
@@ -37,14 +41,24 @@
   <p>Stand side-on to the phone, head to toe in view. Stop if anything hurts.</p>
   <div class="card">
     <label>Reps <input id="target" type="number" min="1" max="50" value="10" inputmode="numeric"></label>
+    <label>Sets <input id="sets" type="number" min="1" max="10" value="3" inputmode="numeric"></label>
+    <label>Rest (seconds) <input id="rest" type="number" min="10" max="600" value="60" inputmode="numeric"></label>
+    <label>Weight (kg, 0 = none) <input id="kg" type="number" min="0" max="500" step="0.5" value="0" inputmode="decimal"></label>
+    <label>Speed coaching <input id="tempo" type="checkbox" checked></label>
     <label>Trainer <select id="style"><option value="energy">High energy</option><option value="calm">Calm</option></select></label>
     <label>Camera <select id="facing"><option value="user">Front</option><option value="environment">Back</option></select></label>
     <label>Model <select id="model"><option value="full">Full (recommended)</option><option value="lite">Lite (fastest)</option><option value="heavy">Heavy (slow on most laptops)</option></select></label>
     <label>Learn my depth first (3 squats) <input id="learn" type="checkbox"></label>
     <p id="depthNote"></p>
   </div>
-  <button class="primary" id="start">Start set</button>
+  <button class="primary" id="start">Start workout</button>
   <p id="error" role="alert"></p>
+  <div class="card" id="logCard" hidden>
+    <strong>Last set, rep by rep</strong>
+    <table id="log"></table>
+    <p>Depth 90° means hips level with knees. Lean is how far the chest tips forward.</p>
+    <button id="copyLog">Copy rep log</button>
+  </div>
   <div class="card">
     <strong>Last sets</strong>
     <p id="history">No sets yet.</p>
@@ -56,8 +70,8 @@
 <section id="live">
   <canvas id="view"></canvas>
   <div id="hud">
-    <div id="top"><div id="count">0</div><div id="stats"></div></div>
-    <div><div id="cue">Loading…</div><button id="stop">Stop</button></div>
+    <div id="top"><div><div id="count">0</div><div id="setNo"></div></div><div id="stats"></div></div>
+    <div><div id="cue">Loading…</div><button id="skip">Skip rest</button><button id="stop">Stop</button></div>
   </div>
 </section>
 
@@ -106,7 +120,9 @@
     let leanMax = (opt.profile && opt.profile.lean) || 50;
     let learning = !!opt.learn, samples = [];
     let phase = "setup", reps = 0, clean = 0, rep = null, standingSince = null, lostSince = null, frontSince = null;
-    let heelBase = 0, heelSamples = [], lastActivity = 0, lastLine = "", out = [];
+    let heelBase = 0, heelSamples = [], lastActivity = 0, lastLine = "", out = [], downStart = null;
+    const log = [];
+    const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
     const lastSaid = {}, faults = { depth: 0, lean: 0, heel: 0 };
 
     const pick = list => { const c = list.filter(x => x !== lastLine); lastLine = c[Math.floor(Math.random() * c.length)]; return lastLine; };
@@ -139,13 +155,18 @@
       reps++;
       if (r.faults.size === 0) clean++;
       r.faults.forEach(f => faults[f]++);
+      const down = (r.bottomAt - r.t0) / 1000, up = (t - r.bottomAt) / 1000;
+      const fast = down < 0.8;
+      log.push({ rep: reps, depth: Math.round(r.max), lean: Math.round(r.maxLean), heel: round(r.maxHeel, 2),
+        down: round(down, 1), up: round(up, 1), faults: [...r.faults], fast });
       out.push({ type: "rep", reps, clean });
       if (reps >= target) return finishSet();
       const left = target - reps;
       let text = (WORDS[reps] || String(reps)) + ".";
       if (left === 2) text += " Two more.";
-      else if (left === 1) text += " Last one!";
-      else if (r.faults.size === 0 && reps % 2 === 1) text += " " + pick(lines.good);
+      if (left === 1) text += " Last one!";
+      if (opt.tempo && fast && !r.faults.has("depth")) text += " Slower on the way down.";
+      else if (left > 2 && r.faults.size === 0 && reps % 2 === 1) text += " " + pick(lines.good);
       say(text, 2);
     }
 
@@ -156,7 +177,8 @@
       let text = lines.done + " " + clean + " clean out of " + reps + ".";
       if (faults[worst]) text += " " + tip;
       if (opt.lastClean !== undefined && reps === target && clean > opt.lastClean) text += " Better than last time.";
-      out.push({ type: "done", reps, clean, faults: Object.assign({}, faults) });
+      if (opt.moreSets) text += " Rest now.";
+      out.push({ type: "done", reps, clean, faults: Object.assign({}, faults), log, depthTarget: depth, leanLimit: leanMax });
       say(text, 3);
     }
 
@@ -195,13 +217,15 @@
       }
 
       if (!rep) {
-        if (m.thigh > 30) rep = { max: m.thigh, maxLean: m.lean, low: m.thigh, up: false, faults: new Set(), t0: t };
+        if (m.thigh <= 20) downStart = null; else if (downStart === null) downStart = t;
+        if (m.thigh > 30) rep = { max: m.thigh, maxLean: m.lean, maxHeel: 0, low: m.thigh, up: false, faults: new Set(), t0: downStart ?? t, bottomAt: t };
         else sayEvery("idle", 8000, Math.max(t, lastActivity), pick(lines.idle), 1);
         if (!rep) return out;
       }
       lastActivity = t;
       lastSaid.idle = t;
-      rep.max = Math.max(rep.max, m.thigh);
+      if (m.thigh > rep.max) { rep.max = m.thigh; rep.bottomAt = t; }
+      if (m.heel !== null) rep.maxHeel = Math.max(rep.maxHeel, m.heel - heelBase);
       rep.maxLean = Math.max(rep.maxLean, m.lean);
 
       if (!learning) {
@@ -221,7 +245,7 @@
         if (rep.faults.has("depth") && m.thigh >= depth) { rep.faults.delete("depth"); say("That's it.", 3); }
       }
 
-      if (m.thigh < 20) finishRep(t);
+      if (m.thigh < 20) { finishRep(t); downStart = null; }
       return out;
     }
 
@@ -304,13 +328,20 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 
 function showHome() {
   const list = load("squat.history", []);
+  const lastLog = list.at(-1)?.log;
+  $("logCard").hidden = !lastLog?.length;
+  if (lastLog?.length) $("log").innerHTML = "<tr><th>Rep</th><th>Depth</th><th>Lean</th><th>Down</th><th>Notes</th></tr>" + lastLog.map(r => {
+    const notes = r.faults.map(f => ({ depth: "shallow", lean: "leaned", heel: "heels up" })[f]).concat(r.fast ? ["fast"] : []);
+    return `<tr><td>${+r.rep}</td><td>${+r.depth}°</td><td>${+r.lean}°</td><td>${+r.down}s</td><td>${notes.join(", ") || "clean"}</td></tr>`;
+  }).join("");
   $("history").textContent = list.length
-    ? list.slice(-5).reverse().map(s => `${new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}: ${s.clean} clean of ${s.reps}`).join(" · ")
+    ? list.slice(-5).reverse().map(s => `${new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}: ${s.clean} clean of ${s.reps}${s.kg ? " at " + s.kg + " kg" : ""}`).join(" · ")
     : "No sets yet.";
   const p = load("squat.profile", null);
   $("depthNote").textContent = p ? "Using your learned depth." : "Using standard depth (near knee level).";
   const s = load("squat.settings", null);
-  if (s) for (const k of ["target", "style", "facing", "model"]) if (s[k]) $(k).value = s[k];
+  if (s) for (const k of ["target", "style", "facing", "model", "sets", "rest", "kg"]) if (s[k] !== undefined) $(k).value = s[k];
+  if (s && s.tempo !== undefined) $("tempo").checked = s.tempo;
 }
 
 async function getModel(name) {
@@ -331,7 +362,9 @@ function setCue(text, warn) { $("cue").textContent = text; $("cue").className = 
 async function start() {
   if (session) return;
   $("error").textContent = "";
-  const settings = { target: Math.min(50, Math.max(1, +$("target").value || 10)), style: $("style").value, facing: $("facing").value, model: $("model").value };
+  const settings = { target: Math.min(50, Math.max(1, +$("target").value || 10)), style: $("style").value, facing: $("facing").value, model: $("model").value,
+    sets: Math.min(10, Math.max(1, Math.round(+$("sets").value) || 1)), rest: Math.min(600, Math.max(10, +$("rest").value || 60)),
+    kg: Math.min(500, Math.max(0, +$("kg").value || 0)), tempo: $("tempo").checked };
   save("squat.settings", settings);
   const energy = settings.style === "energy";
   const voice = Coach.createVoice(speechSynthesis, SpeechSynthesisUtterance, () => performance.now(), i => setCue(i.text, i.warn));
@@ -351,12 +384,22 @@ async function start() {
     if (s.stopped) return release(s);
     try { s.lock = await navigator.wakeLock?.request("screen"); } catch { }
 
-    const history = load("squat.history", []);
-    const coach = Coach.createCoach({
-      target: settings.target, style: settings.style, learn: $("learn").checked,
-      profile: load("squat.profile", null), lastClean: history.at(-1)?.clean
-    });
-    const smooth = Coach.createSmoother();
+    let coach, smooth, setNo = 0, restUntil = null, warned = false, learn = $("learn").checked;
+    const nextSet = () => {
+      setNo++; restUntil = null; warned = false;
+      const same = load("squat.history", []).filter(h => h.target === settings.target && (h.kg || 0) === settings.kg).at(-1);
+      coach = Coach.createCoach({
+        target: settings.target, style: settings.style, tempo: settings.tempo, learn, moreSets: setNo < settings.sets,
+        profile: load("squat.profile", null), lastClean: same?.clean
+      });
+      smooth = Coach.createSmoother();
+      $("count").textContent = "0"; $("skip").style.display = "none";
+      $("setNo").textContent = `Set ${setNo} of ${settings.sets}` + (settings.kg ? ` · ${settings.kg} kg` : "");
+    };
+    nextSet();
+    s.skip = () => { if (restUntil) restUntil = performance.now(); };
+    // the first frame is slow while the model warms up, so spend it before coaching starts
+    model.detectForVideo(video, performance.now());
     let lastTime = -1, frames = 0, since = performance.now(), fps = 0, busy = 0;
     voice.say("Stand side on, head to toe in view.", 2);
     setTimeout(() => { if (!s.stopped && voice.delay === null) $("cue").textContent = "No sound? Check the volume, or open this page in Chrome or Safari."; }, 4000);
@@ -368,6 +411,19 @@ async function start() {
       lastTime = video.currentTime;
       const w = video.videoWidth, h = video.videoHeight, t = performance.now();
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      if (restUntil) {
+        ctx.save();
+        if (settings.facing === "user") { ctx.translate(w, 0); ctx.scale(-1, 1); }
+        ctx.drawImage(video, 0, 0, w, h);
+        ctx.restore();
+        const left = Math.ceil((restUntil - t) / 1000);
+        if (left <= 0) { nextSet(); voice.say(`Set ${setNo}. Get ready.`, 3); }
+        else {
+          setCue(`Rest ${left}s`);
+          if (left <= 10 && !warned && settings.rest > 15) { warned = true; voice.say("Ten seconds.", 2); }
+        }
+        return;
+      }
       let raw;
       try { raw = model.detectForVideo(video, t).landmarks[0]; }
       catch (e) { fail(e); return; }
@@ -393,8 +449,13 @@ async function start() {
         if (e.type === "profile") { save("squat.profile", e.profile); $("learn").checked = false; }
         if (e.type === "done") {
           $("count").textContent = e.reps;
-          save("squat.history", history.concat({ at: Date.now(), reps: e.reps, clean: e.clean, faults: e.faults }).slice(-200));
-          $("stop").textContent = "Finish";
+          save("squat.history", load("squat.history", []).concat({
+            at: Date.now(), reps: e.reps, clean: e.clean, faults: e.faults, target: settings.target, set: setNo, kg: settings.kg,
+            depthTarget: e.depthTarget, leanLimit: e.leanLimit, fps, log: e.log
+          }).slice(-200));
+          learn = false;
+          if (setNo < settings.sets) { restUntil = t + settings.rest * 1000; $("skip").style.display = "block"; }
+          else $("stop").textContent = "Finish";
         }
       }
 
@@ -430,6 +491,13 @@ function fail(e) {
 
 $("start").onclick = start;
 $("stop").onclick = stop;
+$("skip").onclick = () => session?.skip?.();
+$("copyLog").onclick = async () => {
+  const last = load("squat.history", []).at(-1);
+  try { await navigator.clipboard.writeText(JSON.stringify(last)); $("copyLog").textContent = "Copied"; }
+  catch { $("copyLog").textContent = "Could not copy. Use Save backup."; }
+  setTimeout(() => $("copyLog").textContent = "Copy rep log", 2500);
+};
 $("reset").onclick = () => { try { localStorage.removeItem("squat.profile"); } catch { } showHome(); };
 $("backup").onclick = () => {
   const data = JSON.stringify({ history: load("squat.history", []), profile: load("squat.profile", null) }, null, 2);
