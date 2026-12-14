@@ -3,72 +3,203 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/npm/; style-src 'unsafe-inline'; connect-src https://cdn.jsdelivr.net/npm/ https://storage.googleapis.com/mediapipe-models/; img-src data: blob:; media-src blob:; worker-src blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/npm/; style-src 'unsafe-inline'; connect-src 'self' https://cdn.jsdelivr.net/npm/ https://storage.googleapis.com/mediapipe-models/; img-src 'self' data: blob:; media-src blob:; worker-src 'self' blob:; manifest-src 'self'">
+<meta name="theme-color" content="#0f1214">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Coach">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>Squat Coach</title>
 <style>
-  :root{--bg:#0f1214;--card:#1a1f23;--line:#2c343a;--text:#f2f4f5;--dim:#9aa6ad;--go:#3ddc84;--warn:#ffb02e;--hot:#ff7a3d}
+  :root{--bg:#0f1214;--card:#181d21;--card2:#20272c;--line:#2c343a;--text:#f2f4f5;--dim:#9aa6ad;--go:#3ddc84;--goInk:#062b16;--warn:#ffb02e;--bad:#ff3b30}
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,system-ui,sans-serif}
-  main{max-width:520px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
-  h1{margin:0 0 4px;font-size:28px}
-  h2{margin:0 0 8px;font-size:17px}
+  [hidden]{display:none!important}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--text);font:17px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+  .screen{max-width:560px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(36px + env(safe-area-inset-bottom))}
+  h1{margin:0;font-size:30px;letter-spacing:-.3px}
+  h2{margin:0 0 8px;font-size:19px}
   p{margin:0 0 14px;color:var(--dim)}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
-  label{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0}
-  select,input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px;min-width:150px}
-  button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:14px 18px;background:var(--line);color:var(--text)}
-  button.primary{width:100%;background:var(--go);color:#062b16;font-size:19px}
-  .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none}
-  .chips button{flex:0 0 auto;padding:10px 14px;border-radius:999px;font-size:15px;background:var(--card);border:1px solid var(--line)}
-  .chips button[aria-pressed=true]{background:var(--go);color:#062b16;border-color:var(--go)}
-  .seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;margin-top:10px}
-  .seg button{flex:1;padding:8px 6px;font-size:14px;border-radius:8px;background:transparent;color:var(--dim)}
+  .sub{margin:4px 0 0;font-size:15px}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+  label{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;font-size:17px}
+  select,input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:17px;min-width:150px}
+  input[type=checkbox]{width:24px;height:24px;accent-color:var(--go)}
+  button{font:inherit;font-weight:650;border:0;border-radius:14px;padding:14px 18px;background:var(--line);color:var(--text);cursor:pointer}
+  button.primary{width:100%;background:var(--go);color:var(--goInk);font-size:20px}
+  button.huge{font-size:24px;padding:20px;border-radius:18px;box-shadow:0 6px 24px #3ddc8433}
+  button.icon{width:48px;height:48px;padding:0;border-radius:50%;font-size:22px;background:var(--card);border:1px solid var(--line)}
+  button.back{background:none;padding:8px 0;font-size:18px;color:var(--dim)}
+  button.link{background:none;border:0;color:inherit;text-decoration:underline;opacity:.8;padding:10px 0;margin:4px 0 0;font:inherit;width:auto;display:block}
+  button.wide{width:100%;margin-top:8px}
+  button.danger{background:#3a1f1f;color:#ffb4ae}
+  .small{font-size:14px;opacity:.8;margin:6px 0}
+  .safety{font-size:15px;border-left:3px solid var(--warn);padding-left:12px}
+  .eyebrow{font-size:13px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--go);margin-bottom:6px}
+  .hero{background:linear-gradient(160deg,#1c2a23,#151a1e 60%);border-color:#2a3d33;padding:20px}
+  .hero h2{font-size:26px;margin-bottom:12px}
+  .planList{list-style:none;margin:0 0 14px;padding:0}
+  .planList li{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid #ffffff12;font-size:19px;font-weight:600}
+  .planList li span{color:var(--dim);font-weight:500;font-size:17px}
+  .planList li.soft{font-size:16px;font-weight:500;color:var(--dim)}
+  .dots{display:flex;gap:6px;margin-top:12px;align-items:center}
+  .dots i{width:12px;height:12px;border-radius:50%;background:var(--line);flex:none}
+  .dots i.on{background:var(--go)}
+  .dots span{font-size:14px;color:var(--dim);margin-left:6px}
+  .sec{margin:22px 2px 12px;font-size:20px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+  .ex{display:flex;flex-direction:column;align-items:stretch;padding:0;overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:18px;text-align:left}
+  .ex canvas,.ex .pic{display:block;width:100%;aspect-ratio:1/1;background:#0d1114}
+  .ex .pic{display:flex;align-items:center;justify-content:center;font-size:64px;color:var(--go)}
+  .ex b{display:block;padding:10px 12px 0;font-size:18px}
+  .ex small{display:block;padding:2px 12px 12px;color:var(--dim);font-size:13px;font-weight:500}
+  .ex:active{transform:scale(.98)}
+  .chart{margin:8px 0 14px}
+  .chart svg{display:block;width:100%;height:auto}
+  .chart .cap{font-size:14px;color:var(--dim);margin-bottom:4px;display:flex;justify-content:space-between}
+  .chart .cap b{color:var(--text);font-size:16px}
+  .hist{list-style:none;margin:0;padding:0}
+  .hist li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+  .hist li span{color:var(--dim)}
+  .seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px;margin-top:10px}
+  .seg button{flex:1;padding:10px 6px;font-size:15px;border-radius:9px;background:transparent;color:var(--dim)}
   .seg button[aria-pressed=true]{background:var(--line);color:var(--text)}
   .guide{padding:0;overflow:hidden}
-  .guide .pad{padding:12px 14px 14px}
+  .guide .pad{padding:12px 16px 16px}
   #guide{display:block;width:100%;aspect-ratio:1/1;max-height:62vh;background:#0d1114}
   ol{margin:8px 0 4px;padding-left:22px}
-  ol li{margin:6px 0}
+  ol li{margin:7px 0}
   ul.bad{margin:6px 0 0;padding-left:0;list-style:none}
-  ul.bad li{margin:6px 0;padding-left:22px;position:relative}
+  ul.bad li{margin:7px 0;padding-left:24px;position:relative}
   ul.bad li::before{content:"✕";position:absolute;left:0;color:#ff4d4f;font-weight:800}
   .row{display:flex;gap:8px;margin-top:10px}
-  .row button{flex:1;padding:11px 10px;font-size:15px}
-  .tip{font-size:14px;margin:10px 0 0}
-  .safety{font-size:14px;border-left:3px solid var(--warn);padding-left:10px}
-  #live{position:fixed;inset:0;background:#000;display:none}
-  #view{width:100%;height:100%;object-fit:contain;display:block}
-  #hud{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;padding:calc(10px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom))}
-  #top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-  #count{font-size:96px;font-weight:800;line-height:1;text-shadow:0 2px 10px #000}
-  #exName{font-size:15px;font-weight:700}
-  #stats{font-size:12px;text-align:right;background:#000a;padding:6px 8px;border-radius:8px;white-space:pre-line}
-  #light{display:none;font-size:22px;font-weight:800;padding:8px 14px;border-radius:999px;margin-top:8px;text-align:center}
-  #light.good{display:block;background:#1f9d55;color:#fff}
-  #light.bad{display:block;background:#ff3b30;color:#fff}
-  #mini{width:240px;height:180px;border-radius:12px;margin-top:8px;display:none;border:1px solid #fff3}
-  #cue{font-size:32px;font-weight:800;text-align:center;background:#000b;border-radius:14px;padding:12px;margin-bottom:10px}
-  #cue.warn{background:var(--warn);color:#241600}
-  #stop{pointer-events:auto;width:100%;background:#d94a4a}
+  .row button{flex:1;padding:12px 10px;font-size:15px}
+  .tip{font-size:15px;margin:10px 0 0}
   #error{color:var(--warn)}
-  #setNo{font-size:15px;color:var(--dim)}
-  #missed{font-size:18px;font-weight:700;color:var(--warn)}
-  #skip{pointer-events:auto;width:100%;margin-bottom:8px;display:none}
-  table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
-  td,th{text-align:left;padding:4px 6px 4px 0;border-bottom:1px solid var(--line);vertical-align:top}
-button.link { background: none; border: 0; color: inherit; text-decoration: underline; opacity: .8; padding: 8px 0; margin: 4px 0 0; font: inherit; width: auto; cursor: pointer; display: block; }
-.small { font-size: 13px; opacity: .75; margin: 4px 0; }
+  table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+  td,th{text-align:left;padding:5px 6px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+
+  /* full-screen timer: warm-up and cool-down */
+  .full{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:calc(18px + env(safe-area-inset-top)) 20px calc(22px + env(safe-area-inset-bottom));z-index:5}
+  .tTop{width:100%;display:flex;justify-content:space-between;font-size:clamp(17px,3.2vmin,26px);font-weight:700;color:var(--dim)}
+  #tPhase{color:var(--go);text-transform:uppercase;letter-spacing:1px}
+  #tName{font-size:clamp(34px,8vmin,76px);line-height:1.1;margin:0 0 10px}
+  #tHow{font-size:clamp(19px,3.6vmin,32px);color:#cfd6da;max-width:900px;margin:0 auto}
+  .ring{position:relative;width:min(62vmin,360px);aspect-ratio:1}
+  .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+  .ring circle{fill:none;stroke-width:9}
+  #tLeft{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(70px,20vmin,180px);font-weight:800}
+  #tNext{font-size:clamp(17px,3.2vmin,26px);margin:0}
+  .tBtns{display:flex;gap:10px;width:100%;max-width:560px}
+  .tBtns button{flex:1;font-size:20px;padding:18px}
+
+  /* live coaching: big enough to read from 2 to 3 metres */
+  #live{position:fixed;inset:0;background:#000;display:none;z-index:6}
+  #view{width:100%;height:100%;object-fit:contain;display:block}
+  #hud{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;padding:calc(12px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom))}
+  #top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  #exName{font-size:clamp(20px,3.8vmin,36px);font-weight:800;text-shadow:0 2px 8px #000}
+  #setNo{font-size:clamp(17px,3.2vmin,30px);color:#e3e8eb;font-weight:600;text-shadow:0 2px 8px #000}
+  #count{font-size:clamp(110px,27vmin,280px);font-weight:900;line-height:.95;text-shadow:0 4px 18px #000;font-variant-numeric:tabular-nums}
+  #count small{font-size:.32em;color:#cfd6da;font-weight:700}
+  #missed{font-size:clamp(18px,3.4vmin,32px);font-weight:800;color:var(--warn);text-shadow:0 2px 8px #000}
+  .right{display:flex;flex-direction:column;align-items:flex-end}
+  #light{display:none;font-size:clamp(24px,5.5vmin,50px);font-weight:900;padding:.25em .7em;border-radius:999px;text-align:center;box-shadow:0 4px 20px #0008}
+  #light.good{display:block;background:#1f9d55;color:#fff}
+  #light.bad{display:block;background:var(--bad);color:#fff}
+  #light::before{content:"";display:inline-block;width:.55em;height:.55em;border-radius:50%;background:#fff;margin-right:.35em;vertical-align:.05em}
+  #mini{width:clamp(170px,32vmin,330px);aspect-ratio:4/3;border-radius:14px;margin-top:10px;display:none;border:1px solid #fff3}
+  .bottom{display:flex;flex-direction:column;gap:8px}
+  #cue{font-size:clamp(30px,6.2vmin,64px);font-weight:900;text-align:center;background:#000b;border-radius:18px;padding:.35em .5em;line-height:1.15}
+  #cue.warn{background:var(--warn);color:#241600}
+  .btns{display:flex;gap:10px}
+  .btns button{pointer-events:auto;flex:1;font-size:20px;padding:16px}
+  #stop{background:#c94040}
+  #skip{display:none;background:#fff;color:#111}
+  #stats{font-size:11px;color:#fff8;white-space:pre}
+  .panel{align-self:center;background:#000b;border:1px solid #fff2;border-radius:22px;padding:18px 22px;max-width:min(92vw,720px);text-align:center;pointer-events:none}
+  #camCheck h2{font-size:clamp(20px,4vmin,36px);margin:0 0 8px}
+  #checks{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px}
+  #checks li{font-size:clamp(20px,4.4vmin,40px);font-weight:800}
+  #checks li.ok{color:var(--go)}
+  #checks li.no{color:var(--bad)}
+  #checks li.ok::before{content:"✓ "}
+  #checks li.no::before{content:"✕ "}
+  #checkTip{color:#fff;font-size:clamp(20px,4.2vmin,40px);font-weight:700;margin:10px 0 0}
+  #summary .sTitle{font-size:clamp(18px,3.6vmin,32px);color:var(--dim);font-weight:700}
+  #summary .sBig{font-size:clamp(46px,11vmin,120px);font-weight:900;line-height:1.05}
+  #summary .sSlips{font-size:clamp(20px,4.4vmin,42px);font-weight:800}
+  #summary .sFix{font-size:clamp(20px,4.2vmin,40px);color:#fff;margin:10px 0 0;font-weight:700}
+  #summary .sNext{font-size:clamp(17px,3.4vmin,30px);color:#cfd6da;margin:10px 0 0}
+  #summary .sRest{font-size:clamp(40px,10vmin,110px);font-weight:900;color:var(--go)}
+
+  /* results */
+  .score{width:200px;height:200px;margin:12px auto 6px;position:relative}
+  .score svg{width:100%;height:100%;transform:rotate(-90deg)}
+  .score circle{fill:none;stroke-width:12}
+  .score div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .score b{font-size:56px;line-height:1}
+  .score span{font-size:15px;color:var(--dim)}
+  .stats3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+  .stats3 div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+  .stats3 b{display:block;font-size:30px}
+  .stats3 span{font-size:13px;color:var(--dim)}
+  .fixbox{background:#2a2114;border:1px solid #5a4420;border-radius:14px;padding:14px;margin:12px 0}
+  .fixbox p{margin:0;color:#ffe2b0;font-size:18px;font-weight:600}
+  .center{text-align:center}
+  @media (max-height:520px){
+    #count{font-size:clamp(64px,22vmin,140px)}
+    #cue{font-size:clamp(20px,5.6vmin,40px);padding:.25em .5em}
+    #exName{font-size:18px} #setNo{font-size:15px} #missed{font-size:16px}
+    #light{font-size:clamp(18px,5.4vmin,34px)}
+    #mini{width:clamp(130px,30vmin,220px)}
+    .btns button{padding:10px;font-size:17px}
+    .panel{position:absolute;left:50%;top:8px;transform:translateX(-50%);padding:10px 16px;max-width:58vw;max-height:calc(100% - 84px);overflow:hidden}
+    #hud.panelOn #cue{display:none}
+    #summary .sBig{font-size:clamp(32px,10vmin,60px)} #summary .sSlips,#summary .sFix{font-size:17px;margin-top:4px}
+    #summary .sRest{font-size:clamp(28px,9vmin,52px)} #summary .sNext{font-size:14px;margin-top:4px}
+    #camCheck h2{font-size:18px} #checks li{font-size:18px} #checkTip{font-size:17px}
+  }
 </style>
 </head>
 <body>
-<main id="home">
-  <h1>Squat Coach</h1>
-  <p>Your form coach for squats, push-ups, curls, presses and lunges. The camera picture never leaves your phone.</p>
-  <div class="chips" id="exPick" role="group" aria-label="Exercise">
-    <button data-ex="squat">Squat</button><button data-ex="pushup">Push-up</button><button data-ex="curl">Bicep curl</button><button data-ex="press">Shoulder press</button><button data-ex="lunge">Lunge</button><button data-ex="auto">Auto-detect</button>
-  </div>
+<main id="home" class="screen">
+  <header class="top">
+    <div><h1>Squat Coach</h1><p class="sub">Your form coach. Video stays on this phone.</p></div>
+    <button class="icon" id="openSettings" aria-label="Settings">⚙︎</button>
+  </header>
 
+  <section class="card hero" aria-labelledby="planTitle">
+    <div class="eyebrow" id="planWeek">Beginner plan · Week 1</div>
+    <h2 id="planTitle">Today's workout</h2>
+    <ul class="planList" id="planList"></ul>
+    <button class="primary huge" id="startWorkout">Start workout</button>
+    <div class="dots" id="planDots"></div>
+  </section>
+
+  <h2 class="sec">Or pick one exercise</h2>
+  <div class="grid" id="cards"></div>
+
+  <section class="card" id="progress">
+    <h2>Your progress</h2>
+    <p id="weekLine">Your weekly charts appear after your first set.</p>
+    <div class="chart" id="chartReps"></div>
+    <div class="chart" id="chartForm"></div>
+    <ul class="hist" id="history"></ul>
+  </section>
+
+  <p class="safety">New to exercise? Start easy: fewer reps, no weight or a light one, and slow movements. Stop if you feel sharp pain, dizziness or chest pain.</p>
+  <button class="wide" id="installBtn" hidden>Install as an app</button>
+  <p class="small" id="iosHint" hidden>To install on iPhone: tap Share, then Add to Home Screen.</p>
+  <p class="small" id="offline"></p>
+</main>
+
+<main id="exPage" class="screen" hidden>
+  <header class="top"><button class="back" id="backHome">‹ Back</button></header>
   <div class="card guide">
     <canvas id="guide" aria-label="Animated guide"></canvas>
     <div class="pad">
@@ -82,24 +213,17 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       <p class="tip" id="camTip"></p>
     </div>
   </div>
-
-  <p class="safety">New to exercise? Start easy: fewer reps, no weight or a light one, and slow movements. Stop if you feel sharp pain, dizziness or chest pain.</p>
-
+  <p class="safety">Start easy: fewer reps and slow movements. Stop if you feel sharp pain, dizziness or chest pain.</p>
   <div class="card">
     <label>Reps <input id="target" type="number" min="1" max="50" value="10" inputmode="numeric"></label>
     <label>Sets <input id="sets" type="number" min="1" max="10" value="3" inputmode="numeric"></label>
     <label>Rest (seconds) <input id="rest" type="number" min="10" max="600" value="60" inputmode="numeric"></label>
     <label id="pushRow">Push-up type <select id="pushType"><option value="full">Full</option><option value="knees">On knees (easier)</option></select></label>
     <label id="kgRow">Weight (kg, 0 = none) <input id="kg" type="number" min="0" max="500" step="0.5" value="0" inputmode="decimal"></label>
-    <label>Only count good reps <input id="strict" type="checkbox" checked></label>
-    <label>Speed coaching <input id="tempo" type="checkbox" checked></label>
-    <label>Trainer <select id="style"><option value="energy">High energy</option><option value="calm">Calm</option></select></label>
-    <label>Camera <select id="facing"><option value="user">Front</option><option value="environment">Back</option></select></label>
-    <label>Model <select id="model"><option value="full">Full (recommended)</option><option value="lite">Lite (fastest)</option><option value="heavy">Heavy (slow on most laptops)</option></select></label>
     <label id="learnRow">Learn my depth first (3 squats) <input id="learn" type="checkbox"></label>
     <p id="depthNote"></p>
   </div>
-  <button class="primary" id="start">Start</button>
+  <button class="primary huge" id="start">Start</button>
   <button class="link" id="fileBtn">Test with a video file</button>
   <input id="file" type="file" accept="video/*" hidden>
   <p class="small" id="fileNote" hidden>Runs the same coach on a saved video, inside this browser. Nothing is uploaded and nothing is saved to your history.</p>
@@ -110,21 +234,76 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
     <p id="logNote"></p>
     <button id="copyLog">Copy rep log</button>
   </div>
-  <div class="card">
-    <strong>Last sets</strong>
-    <p id="history">No sets yet.</p>
-    <button id="backup">Save backup</button>
-    <button id="reset">Reset my depth</button>
-  </div>
 </main>
+
+<main id="settingsPage" class="screen" hidden>
+  <header class="top"><button class="back" id="backHome2">‹ Back</button></header>
+  <h1 style="margin-bottom:14px">Settings</h1>
+  <div class="card">
+    <label>Warm-up and cool-down in workouts <input id="warm" type="checkbox" checked></label>
+    <label>Only count good reps <input id="strict" type="checkbox" checked></label>
+    <label>Speed coaching <input id="tempo" type="checkbox" checked></label>
+    <label>Trainer voice <select id="style"><option value="energy">High energy</option><option value="calm">Calm</option></select></label>
+    <label>Camera <select id="facing"><option value="user">Front</option><option value="environment">Back</option></select></label>
+    <label>Body tracking <select id="model"><option value="full">Full (recommended)</option><option value="lite">Lite (fastest)</option><option value="heavy">Heavy (slow on most phones)</option></select></label>
+    <label>Rest in workouts (seconds) <input id="planRest" type="number" min="20" max="300" value="60" inputmode="numeric"></label>
+  </div>
+  <div class="card">
+    <h2>Your data</h2>
+    <p>Your history, plan and settings are kept only in this browser, on this device. The camera picture is never recorded or sent anywhere.</p>
+    <button class="wide" id="backup">Save a backup file</button>
+    <button class="wide" id="reset">Reset my squat depth</button>
+    <button class="wide danger" id="wipe">Delete all my history</button>
+  </div>
+  <p class="small" id="version"></p>
+</main>
+
+<section id="timer" class="full" hidden>
+  <div class="tTop"><span id="tPhase">Warm-up</span><span id="tStep">1 of 5</span></div>
+  <div>
+    <h1 id="tName"></h1>
+    <p id="tHow"></p>
+  </div>
+  <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" stroke="#2c343a"/><circle id="tArc" cx="50" cy="50" r="44" stroke="#3ddc84" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/></svg><div id="tLeft">30</div></div>
+  <p id="tNext"></p>
+  <div class="tBtns"><button id="tPause">Pause</button><button id="tSkip">Next</button><button id="tEnd">Skip all</button></div>
+</section>
 
 <section id="live">
   <canvas id="view"></canvas>
   <div id="hud">
-    <div id="top"><div><div id="exName"></div><div id="count">0</div><div id="setNo"></div><div id="missed"></div></div><div><div id="stats"></div><div id="light"></div><canvas id="mini"></canvas></div></div>
-    <div><div id="cue">Loading…</div><button id="skip">Skip rest</button><button id="stop">Stop</button></div>
+    <div id="top">
+      <div><div id="exName"></div><div id="setNo"></div><div id="count">0</div><div id="missed"></div></div>
+      <div class="right"><div id="light"></div><canvas id="mini"></canvas></div>
+    </div>
+    <div class="panel" id="camCheck" hidden><h2>Camera check</h2><ul id="checks"></ul><p id="checkTip"></p></div>
+    <div class="panel" id="summary" hidden>
+      <div class="sTitle" id="sTitle">Set 1 done</div>
+      <div class="sBig" id="sBig">8 reps</div>
+      <div class="sSlips" id="sSlips"></div>
+      <p class="sFix" id="sFix"></p>
+      <div class="sRest" id="sRest"></div>
+      <p class="sNext" id="sNext"></p>
+    </div>
+    <div class="bottom">
+      <div id="cue">Loading…</div>
+      <div class="btns"><button id="skip">Skip rest</button><button id="stop">Stop</button></div>
+      <div id="stats"></div>
+    </div>
   </div>
 </section>
+
+<main id="donePage" class="screen center" hidden>
+  <div class="eyebrow" id="dEyebrow">Workout done</div>
+  <h1 id="dTitle">Nice work</h1>
+  <div class="score"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" stroke="#2c343a"/><circle id="dArc" cx="50" cy="50" r="42" stroke="#3ddc84" stroke-linecap="round" stroke-dasharray="263.9" stroke-dashoffset="263.9"/></svg><div><b id="dScore">0%</b><span>form score</span></div></div>
+  <div class="stats3"><div><b id="dReps">0</b><span>good reps</span></div><div><b id="dSlips">0</b><span>form slips</span></div><div><b id="dMins">0</b><span>minutes</span></div></div>
+  <div class="fixbox" id="dFixBox"><p id="dFix"></p></div>
+  <p id="dPlan"></p>
+  <div class="card" style="text-align:left"><table id="dSets"></table></div>
+  <button class="primary huge" id="dCool">Cool-down, 3 minutes</button>
+  <button class="wide" id="dHome">Back home</button>
+</main>
 
 <script id="core">/* Coaching rules. No camera or browser code here, so it can be tested alone. */
 (function (root) {
@@ -278,7 +457,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
         standingSince = null;
         if (lostSince === null) lostSince = t;
         if (t - lostSince > 700) rep = null;
-        if (t - lostSince > 1500) sayEvery("lost", 6000, t, "Step back. I need to see you head to toe.", 2, true);
+        if (t - lostSince > 1500 && !opt.framing) sayEvery("lost", 6000, t, "Step back. I need to see you head to toe.", 2, true);
         return out;
       }
       lostSince = null;
@@ -588,7 +767,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
         readySince = null;
         if (lostSince === null) lostSince = t;
         if (t - lostSince > 700) rep = null;
-        if (t - lostSince > 1500) sayEvery("lost", 6000, t, spec.lost, 2, true);
+        if (t - lostSince > 1500 && !opt.framing) sayEvery("lost", 6000, t, spec.lost, 2, true);
         return out;
       }
       lostSince = null;
@@ -1387,6 +1566,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
 </script>
 
 <script type="module">
+const APP_VERSION = "2.0";
 const VERSION = "0.10.21"; // newer 1.x builds send usage metrics to Google
 const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@" + VERSION;
 const modelUrl = m => `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task`;
@@ -1399,7 +1579,8 @@ const PART_JOINT = { head: [7, 8], back: [23, 24], hips: [23, 24], arm: [13, 14]
 const BONES = [[11,12],[11,23],[12,24],[23,24],[11,13],[13,15],[12,14],[14,16],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]];
 const NAMES = { squat: "Squats", pushup: "Push-ups", curl: "Bicep curls", press: "Shoulder press", lunge: "Lunges", auto: "Auto-detect" };
 const ORDER = ["squat", "pushup", "curl", "press", "lunge"];
-const NOTES = { depth: "shallow", lean: "back bent", heel: "heels up", knees: "knees out of line", head: "head out of line", legs: "legs bent", hands: "hands not under shoulders", path: "pressed forward", knee: "knee past toes", sag: "hips sagged", pike: "hips high", return: "partial", swing: "swung", drift: "elbows forward", arch: "leaned back" };
+const NOTES = { depth: "not deep enough", lean: "back bending", heel: "heels lifting", knees: "knees out of line", head: "head out of line", legs: "legs bent", hands: "hands not under shoulders", path: "pressing forward", knee: "knee past toes", sag: "hips sagging", pike: "hips too high", return: "not finishing reps", swing: "swinging", drift: "elbows moving forward", arch: "leaning back" };
+const FIX = { depth: "Go a little deeper on every rep.", lean: "Keep your back straight and your chest up.", heel: "Keep your heels down, weight on your heels.", knees: "Sit your hips back, knees over your feet.", head: "Keep your eyes forward, neck in line with your back.", legs: "Keep your legs straight and knees locked.", hands: "Put your wrists right under your shoulders.", path: "Press straight up, over your head.", knee: "Keep your front knee over your ankle.", sag: "Squeeze your stomach so your hips stay in a straight line.", pike: "Lower your hips into one straight line.", return: "Finish every rep all the way.", swing: "Keep your body still. Only your arms move.", drift: "Keep your elbows by your sides.", arch: "Don't lean back. Squeeze your stomach and glutes." };
 const COLS = {
   squat: [["Depth", r => r.depth + "°"], ["Lean", r => r.lean + "°"]],
   pushup: [["Elbow", r => r.elbow + "°"], ["Body bend", r => r.bend + "°"]],
@@ -1414,27 +1595,154 @@ const LOGNOTE = {
   press: "Height is how high your hands went above your shoulders, compared with your torso length.",
   lunge: "Knee is the most bent knee angle; about 90° is a full lunge. Lean is how far the chest tipped forward."
 };
+// beginner plan, no weights: three good workouts a week move you up a week
+const PLAN = [
+  [["squat", 2, 8], ["pushup", 2, 5, true]],
+  [["squat", 3, 8], ["pushup", 3, 6, true], ["lunge", 2, 6]],
+  [["squat", 3, 10], ["pushup", 3, 8, true], ["lunge", 2, 8]],
+  [["squat", 3, 12], ["pushup", 3, 10, true], ["lunge", 3, 8]],
+  [["squat", 3, 12], ["pushup", 3, 4], ["lunge", 3, 10]],
+  [["squat", 4, 12], ["pushup", 3, 6], ["lunge", 3, 10]],
+  [["squat", 4, 15], ["pushup", 3, 8], ["lunge", 3, 12]],
+  [["squat", 4, 15], ["pushup", 4, 8], ["lunge", 3, 12]]
+];
+const GOOD_SCORE = 60;
+const WARMUP = [
+  { name: "March on the spot", how: "Lift your knees and swing your arms. Easy pace.", s: 40 },
+  { name: "Arm circles", how: "Arms out to the sides. Small circles, then bigger.", s: 30, swap: "Change direction." },
+  { name: "Hip circles", how: "Hands on hips. Slow, big circles.", s: 30, swap: "Change direction." },
+  { name: "Half squats", how: "Slow and easy, only halfway down.", s: 30 },
+  { name: "Wall push-aways", how: "Hands on a wall at chest height. Lean in, push away.", s: 30 }
+];
+const COOLDOWN = [
+  { name: "Thigh stretch", how: "Hold a wall. Hold one foot behind you, knees together. Gentle.", s: 40, swap: "Switch legs." },
+  { name: "Hamstring stretch", how: "One heel forward, leg straight. Lean forward gently from the hips.", s: 40, swap: "Switch legs." },
+  { name: "Chest stretch", how: "Forearm on a door frame. Turn your chest away slowly.", s: 40, swap: "Switch sides." },
+  { name: "Child's pose", how: "Knees down, sit back on your heels, arms forward. Breathe slowly.", s: 40 },
+  { name: "Slow breathing", how: "Stand tall. Breathe in for four, out for six.", s: 30 }
+];
 
 const $ = id => document.getElementById(id);
 const canvas = $("view"), ctx = canvas.getContext("2d");
 const video = Object.assign(document.createElement("video"), { muted: true, playsInline: true });
-let session = null, landmarker = null, loadedModel = null, audio = null;
-let exercise = "squat", view = null, mode = "correct", reading = false;
+let session = null, landmarker = null, loadedModel = null, audio = null, timer = null;
+let exercise = "squat", view = null, mode = "correct", reading = false, installEvt = null;
 
 const guide = Guide.createPlayer($("guide"), { exercise: "squat" });
 const mini = Guide.createPlayer($("mini"), { exercise: "squat", compact: true });
 
-function beep() {
+function beep(f = 880, len = 0.12) {
   if (!audio) return;
   const osc = audio.createOscillator(), gain = audio.createGain(), at = audio.currentTime;
-  osc.frequency.value = 880; gain.gain.setValueAtTime(0.25, at); gain.gain.exponentialRampToValueAtTime(0.001, at + 0.12);
-  osc.connect(gain).connect(audio.destination); osc.start(at); osc.stop(at + 0.12);
+  osc.frequency.value = f; gain.gain.setValueAtTime(0.25, at); gain.gain.exponentialRampToValueAtTime(0.001, at + len);
+  osc.connect(gain).connect(audio.destination); osc.start(at); osc.stop(at + len);
+}
+function unlockAudio() { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { } }
+function speak(text) {
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-IN"; u.rate = 1;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
 const exOf = h => h.ex || "squat";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const label = (ex, knees) => ex === "pushup" && knees ? "Push-ups on knees" : NAMES[ex];
 
+// ---------- screens ----------
+const SCREENS = ["home", "exPage", "settingsPage", "donePage"];
+function show(id) {
+  for (const s of SCREENS) $(s).hidden = s !== id;
+  if (id === "exPage") guide.start(); else guide.stop();
+  if (id === "home") renderHome();
+  scrollTo(0, 0);
+}
+
+// ---------- plan ----------
+const planState = () => Object.assign({ week: 1, done: 0 }, load("coach.plan", {}));
+function planBlocks(week) {
+  return PLAN[Math.min(PLAN.length, week) - 1].map(([ex, sets, target, knees]) => ({ exercise: ex, sets, target, knees: !!knees }));
+}
+function planMinutes(blocks, warm) {
+  const rest = +$("planRest").value || 60;
+  const secs = blocks.reduce((a, b) => a + b.sets * (b.target * 4 + 15) + (b.sets - 1) * rest + 45, 0);
+  return Math.round(secs / 60 + (warm ? 6 : 0));
+}
+
+// ---------- home ----------
+function renderHome() {
+  const p = planState(), blocks = planBlocks(p.week);
+  $("planWeek").textContent = `Beginner plan · Week ${Math.min(p.week, PLAN.length)} of ${PLAN.length}`;
+  $("planTitle").textContent = `Today's workout · Day ${Math.min(p.done + 1, 3)} of 3`;
+  const warm = $("warm").checked;
+  $("planList").innerHTML = (warm ? `<li class="soft">Warm-up<span>3 min</span></li>` : "")
+    + blocks.map(b => `<li>${esc(label(b.exercise, b.knees))}<span>${b.sets} sets × ${b.target}</span></li>`).join("")
+    + (warm ? `<li class="soft">Cool-down<span>3 min</span></li>` : "");
+  $("startWorkout").textContent = `Start workout · ${planMinutes(blocks, warm)} min`;
+  $("planDots").innerHTML = [0, 1, 2].map(i => `<i class="${i < p.done ? "on" : ""}"></i>`).join("")
+    + `<span>${p.week >= PLAN.length ? "Top week of the plan. Keep it up." : `${p.done} of 3 good workouts this week. Then it steps up.`}</span>`;
+  renderProgress();
+}
+
+function drawCards() {
+  const order = ORDER.concat("auto");
+  $("cards").innerHTML = order.map(ex => {
+    const info = Guide.EX[ex];
+    return `<button class="ex" data-ex="${ex}">${ex === "auto" ? `<div class="pic">◎</div>` : `<canvas width="300" height="300"></canvas>`}<b>${esc(ex === "auto" ? "Auto-detect" : info.name)}</b><small>${esc(ex === "auto" ? "Do any move, I'll spot it" : info.muscles.slice(0, 3).join(" · "))}</small></button>`;
+  }).join("");
+  for (const b of $("cards").children) {
+    const c = b.querySelector("canvas"); if (!c) continue;
+    const ex = b.dataset.ex, info = Guide.EX[ex];
+    const p = Guide.createPlayer(c, { exercise: ex, compact: true });
+    // a still picture at the bottom of the rep
+    requestAnimationFrame(() => p.render(info.timing[0][1] * 0.98));
+  }
+  $("cards").onclick = e => {
+    const b = e.target.closest("button.ex"); if (!b) return;
+    exercise = b.dataset.ex; view = null; saveSettings(); showGuide(); showLog(); show("exPage");
+  };
+}
+
+function weekStart(ms) { const d = new Date(ms); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); }
+function renderProgress() {
+  const list = load("squat.history", []).filter(h => !h.test);
+  const now = weekStart(Date.now()), WEEK = 7 * 864e5;
+  const weeks = Array.from({ length: 8 }, (_, i) => ({ at: weekStart(now - (7 - i) * WEEK + 3 * 864e5), good: 0, tries: 0, workouts: 0 }));
+  for (const h of list) {
+    const w = weeks.find(x => x.at === weekStart(h.at)); if (!w) continue;
+    w.good += h.clean || 0; w.tries += (h.reps || 0) + (h.misses || 0);
+  }
+  for (const wk of load("coach.workouts", [])) { const w = weeks.find(x => x.at === weekStart(wk.at)); if (w) w.workouts++; }
+  const cur = weeks[7];
+  if (!list.length) {
+    $("weekLine").textContent = "Your weekly charts appear after your first set.";
+    $("chartReps").innerHTML = $("chartForm").innerHTML = ""; $("history").innerHTML = "";
+    return;
+  }
+  const form = w => w.tries ? Math.round(100 * w.good / w.tries) : null;
+  $("weekLine").textContent = `This week: ${cur.workouts} workout${cur.workouts === 1 ? "" : "s"}, ${cur.good} good reps` + (form(cur) !== null ? `, form ${form(cur)}%.` : ".");
+  const W = 320, H = 120, bw = W / 8;
+  const lab = w => new Date(w.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  const max = Math.max(10, ...weeks.map(w => w.good));
+  const axis = weeks.map((w, i) => i % 2 === 1 || i === 7 ? `<text x="${i * bw + bw / 2}" y="${H + 16}" fill="#9aa6ad" font-size="11" text-anchor="middle">${i === 7 ? "This wk" : lab(w)}</text>` : "").join("");
+  $("chartReps").innerHTML = `<div class="cap"><span>Good reps per week</span><b>${cur.good}</b></div><svg viewBox="0 0 ${W} ${H + 22}">`
+    + weeks.map((w, i) => { const h = Math.max(w.good ? 3 : 0, (w.good / max) * (H - 18)); return `<rect x="${i * bw + 6}" y="${H - h}" width="${bw - 12}" height="${h}" rx="5" fill="${i === 7 ? "#3ddc84" : "#2f8f5b"}"/>` + (w.good ? `<text x="${i * bw + bw / 2}" y="${H - h - 4}" fill="#f2f4f5" font-size="11" text-anchor="middle">${w.good}</text>` : ""); }).join("")
+    + `<line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#2c343a"/>${axis}</svg>`;
+  const pts = weeks.map((w, i) => form(w) === null ? null : [i * bw + bw / 2, H - 8 - (form(w) / 100) * (H - 24), form(w)]);
+  const path = pts.filter(Boolean).map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ");
+  $("chartForm").innerHTML = `<div class="cap"><span>Form score per week</span><b>${form(cur) !== null ? form(cur) + "%" : "–"}</b></div><svg viewBox="0 0 ${W} ${H + 22}">`
+    + [100, 50].map(v => `<line x1="0" x2="${W}" y1="${H - 8 - v / 100 * (H - 24)}" y2="${H - 8 - v / 100 * (H - 24)}" stroke="#2c343a" stroke-dasharray="3 4"/><text x="2" y="${H - 11 - v / 100 * (H - 24)}" fill="#6b777e" font-size="10" text-anchor="start">${v}%</text>`).join("")
+    + `<path d="${path}" fill="none" stroke="#ffb02e" stroke-width="3" stroke-linejoin="round"/>`
+    + pts.filter(Boolean).map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="#ffb02e"/><text x="${p[0]}" y="${p[1] - 9}" fill="#f2f4f5" font-size="11" text-anchor="middle">${p[2]}</text>`).join("")
+    + `<line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#2c343a"/>${axis}</svg>`;
+  $("history").innerHTML = list.slice(-5).reverse().map(s => {
+    const tries = (s.reps || 0) + (s.misses || 0), sc = tries ? Math.round(100 * (s.clean || 0) / tries) : 0;
+    return `<li>${esc(new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))} · ${esc(label(exOf(s), s.knees))}<span>${s.clean || 0} good of ${tries} · ${sc}%</span></li>`;
+  }).join("");
+}
+
+// ---------- exercise page ----------
 let autoTimer = null;
 function showGuide() {
   const ex = exercise === "auto" ? "squat" : exercise;
@@ -1459,15 +1767,31 @@ function showGuide() {
   const list = exercise === "auto" ? ORDER.map(e => [0, Guide.EX[e].name + ": see its own page for the mistakes to avoid", ""]) : info.mistakes;
   for (const m of list) $("mistakes").appendChild(Object.assign(document.createElement("li"), { textContent: m[2] ? `${m[1]}. ${m[2]}` : m[1] }));
   $("camTip").textContent = "Camera: " + (exercise === "auto" ? "phone at hip height, 2 to 3 metres away, you side-on, head to toe in view." : info.setup);
-  for (const b of $("exPick").children) b.setAttribute("aria-pressed", b.dataset.ex === exercise);
   for (const b of $("viewPick").children) b.setAttribute("aria-pressed", b.dataset.v === (view || info.view || "side"));
   for (const b of $("modePick").children) b.setAttribute("aria-pressed", b.dataset.m === mode);
   $("pushRow").hidden = exercise !== "pushup";
   $("learnRow").hidden = exercise !== "squat";
   $("kgRow").hidden = exercise === "pushup";
   $("depthNote").hidden = exercise !== "squat";
-  $("reset").hidden = exercise !== "squat";
-  $("start").textContent = exercise === "auto" ? "Start workout" : "Start " + NAMES[exercise].toLowerCase();
+  $("start").textContent = "Start " + NAMES[exercise].toLowerCase();
+  const p = load("squat.profile", null);
+  $("depthNote").textContent = p ? `Using your learned squat depth: ${+p.depth}° (90° = hips level with knees).` : "Using standard squat depth (near knee level).";
+}
+
+function showLog() {
+  const list = load("squat.history", []);
+  const ex = exercise === "auto" ? (list.at(-1) ? exOf(list.at(-1)) : "squat") : exercise;
+  const last = [...list].reverse().find(h => exOf(h) === ex);
+  const lastLog = last?.log;
+  $("logCard").hidden = !lastLog?.length;
+  if (!lastLog?.length) return;
+  $("logTitle").textContent = `Last ${NAMES[ex].toLowerCase()} set, rep by rep`;
+  const cols = COLS[ex];
+  $("log").innerHTML = "<tr><th>Rep</th>" + cols.map(c => `<th>${c[0]}</th>`).join("") + "<th>Down</th><th>Notes</th></tr>" + lastLog.map(r => {
+    const notes = r.faults.map(f => NOTES[f] || f).concat(r.fast ? ["fast"] : [], r.counted === false ? ["not counted"] : []);
+    return `<tr><td>${r.counted === false ? "✗" : +r.rep}</td>${cols.map(c => `<td>${c[1](r).replace(/[^0-9°%.-]/g, "")}</td>`).join("")}<td>${+r.down}s</td><td>${esc(notes.join(", ") || "clean")}</td></tr>`;
+  }).join("");
+  $("logNote").textContent = LOGNOTE[ex];
 }
 
 function stopReading() { reading = false; speechSynthesis.cancel(); $("readSteps").textContent = "Read steps aloud"; }
@@ -1482,50 +1806,82 @@ $("readSteps").onclick = () => {
   reading = true; $("readSteps").textContent = "Stop reading";
 };
 $("pauseGuide").onclick = () => { $("pauseGuide").textContent = guide.pause(!guide.paused) ? "Play" : "Pause"; };
-$("exPick").onclick = e => { const b = e.target.closest("button"); if (!b) return; exercise = b.dataset.ex; view = null; stopReading(); saveSettings(); showGuide(); showHome(); };
 $("viewPick").onclick = e => { const b = e.target.closest("button"); if (!b) return; view = b.dataset.v; showGuide(); };
 $("modePick").onclick = e => { const b = e.target.closest("button"); if (!b) return; mode = b.dataset.m; showGuide(); };
 $("pushType").onchange = () => { saveSettings(); showGuide(); };
 
+// ---------- settings ----------
+const KEYS = ["target", "style", "facing", "model", "sets", "rest", "kg", "planRest"];
+const CHECKS = ["tempo", "strict", "warm"];
 function readSettings() {
   return {
     exercise, target: Math.min(50, Math.max(1, +$("target").value || 10)), style: $("style").value, facing: $("facing").value, model: $("model").value,
     sets: Math.min(10, Math.max(1, Math.round(+$("sets").value) || 1)), rest: Math.min(600, Math.max(10, +$("rest").value || 60)),
-    kg: Math.min(500, Math.max(0, +$("kg").value || 0)), tempo: $("tempo").checked, strict: $("strict").checked, knees: $("pushType").value === "knees"
+    kg: Math.min(500, Math.max(0, +$("kg").value || 0)), tempo: $("tempo").checked, strict: $("strict").checked, warm: $("warm").checked,
+    knees: $("pushType").value === "knees", planRest: Math.min(300, Math.max(20, +$("planRest").value || 60))
   };
 }
 function saveSettings() { save("squat.settings", readSettings()); }
-
-function showHome() {
-  const list = load("squat.history", []);
-  const ex = exercise === "auto" ? (list.at(-1) ? exOf(list.at(-1)) : "squat") : exercise;
-  const last = [...list].reverse().find(h => exOf(h) === ex);
-  const lastLog = last?.log;
-  $("logCard").hidden = !lastLog?.length;
-  if (lastLog?.length) {
-    $("logTitle").textContent = `Last ${NAMES[ex].toLowerCase()} set, rep by rep`;
-    const cols = COLS[ex];
-    $("log").innerHTML = "<tr><th>Rep</th>" + cols.map(c => `<th>${c[0]}</th>`).join("") + "<th>Down</th><th>Notes</th></tr>" + lastLog.map(r => {
-      const notes = r.faults.map(f => NOTES[f] || f).concat(r.fast ? ["fast"] : [], r.counted === false ? ["not counted"] : []);
-      return `<tr><td>${r.counted === false ? "✗" : +r.rep}</td>${cols.map(c => `<td>${c[1](r).replace(/[^0-9°%.-]/g, "")}</td>`).join("")}<td>${+r.down}s</td><td>${notes.join(", ") || "clean"}</td></tr>`;
-    }).join("");
-    $("logNote").textContent = LOGNOTE[ex];
-  }
-  $("history").textContent = list.length
-    ? list.slice(-6).reverse().map(s => `${new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} ${NAMES[exOf(s)]}: ${s.clean} clean of ${s.reps}${s.misses ? ", " + s.misses + " not counted" : ""}${s.kg ? " at " + s.kg + " kg" : ""}`).join(" · ")
-    : "No sets yet.";
-  const p = load("squat.profile", null);
-  $("depthNote").textContent = p ? `Using your learned squat depth: ${+p.depth}° (90° = hips level with knees).` : "Using standard squat depth (near knee level).";
-}
-
 function restoreSettings() {
   const s = load("squat.settings", null);
-  if (s) for (const k of ["target", "style", "facing", "model", "sets", "rest", "kg"]) if (s[k] !== undefined) $(k).value = s[k];
-  if (s && s.tempo !== undefined) $("tempo").checked = s.tempo;
-  if (s && s.strict !== undefined) $("strict").checked = s.strict;
+  if (s) for (const k of KEYS) if (s[k] !== undefined) $(k).value = s[k];
+  if (s) for (const k of CHECKS) if (s[k] !== undefined) $(k).checked = s[k];
   if (s && s.knees) $("pushType").value = "knees";
-  if (s && (NAMES[s.exercise])) exercise = s.exercise;
+  if (s && NAMES[s.exercise]) exercise = s.exercise;
 }
+
+// ---------- warm-up and cool-down timer ----------
+function runTimer(list, phase, onDone) {
+  timer?.abort();
+  $("timer").hidden = false;
+  $("tPhase").textContent = phase;
+  const T = timer = { i: -1, left: 0, paused: false, last: performance.now() };
+  requestWake(T);
+  T.abort = () => { clearInterval(T.id); T.lock?.release().catch(() => { }); $("timer").hidden = true; if (timer === T) timer = null; };
+  const finish = () => { T.abort(); onDone(); };
+  const next = () => {
+    T.i++;
+    if (T.i >= list.length) return finish();
+    const m = list[T.i];
+    T.left = m.s; T.swapped = false;
+    $("tStep").textContent = `${T.i + 1} of ${list.length}`;
+    $("tName").textContent = m.name; $("tHow").textContent = m.how;
+    $("tNext").textContent = list[T.i + 1] ? "Next: " + list[T.i + 1].name : phase === "Warm-up" ? "Next: your workout" : "Last one";
+    speak(`${m.name}. ${m.how}`);
+  };
+  const paint = () => {
+    const m = list[T.i]; if (!m) return;
+    $("tLeft").textContent = Math.max(0, Math.ceil(T.left));
+    $("tArc").style.strokeDashoffset = String(276.5 * (1 - T.left / m.s));
+  };
+  next(); paint();
+  T.id = setInterval(() => {
+    const now = performance.now(), dt = (now - T.last) / 1000; T.last = now;
+    if (T.paused || timer !== T) return;
+    const before = Math.ceil(T.left);
+    T.left -= dt;
+    const m = list[T.i];
+    if (m.swap && !T.swapped && T.left <= m.s / 2) { T.swapped = true; speak(m.swap); }
+    if (Math.ceil(T.left) !== before && T.left > 0 && T.left <= 3) beep(660);
+    if (T.left <= 0) { beep(990, 0.25); next(); }
+    paint();
+  }, 200);
+  $("tPause").onclick = () => { T.paused = !T.paused; $("tPause").textContent = T.paused ? "Resume" : "Pause"; if (T.paused) speechSynthesis.cancel(); };
+  $("tSkip").onclick = () => { next(); paint(); };
+  $("tEnd").onclick = () => { speechSynthesis.cancel(); finish(); };
+  $("tPause").textContent = "Pause";
+}
+async function requestWake(holder) { try { holder.lock = await navigator.wakeLock?.request("screen"); } catch { } }
+
+// ---------- workout ----------
+let workout = null;
+$("startWorkout").onclick = () => {
+  unlockAudio();
+  const p = planState(), s = readSettings();
+  workout = { plan: true, week: p.week, blocks: planBlocks(p.week), at: Date.now(), sets: [] };
+  if (s.warm) runTimer(WARMUP, "Warm-up", () => start(null, workout));
+  else { speak("Let's go."); start(null, workout); }
+};
 
 async function getModel(name) {
   if (landmarker && loadedModel === name) return landmarker;
@@ -1537,27 +1893,32 @@ async function getModel(name) {
   landmarker?.close();
   try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
   loadedModel = name;
+  checkOffline();
   return landmarker;
 }
 
 function setCue(text, warn) { $("cue").textContent = text; $("cue").className = warn ? "warn" : ""; }
 
-async function start(file) {
+async function start(file, plan) {
   if (session) return;
   if (!(file instanceof Blob)) file = null;
   stopReading();
   $("error").textContent = "";
   const settings = readSettings();
   save("squat.settings", settings);
+  if (plan) { settings.blocks = plan.blocks; settings.rest = settings.planRest; }
+  else workout = { plan: false, at: Date.now(), sets: [] };
   if (file) settings.facing = "environment"; // a saved video is shown as filmed, not mirrored
   const energy = settings.style === "energy";
   const voice = Coach.createVoice(speechSynthesis, SpeechSynthesisUtterance, () => performance.now(), i => setCue(i.text, i.warn));
-  try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { }
-  const s = session = { voice, stopped: false, test: !!file };
+  unlockAudio();
+  const s = session = { voice, stopped: false, test: !!file, workout, sets: workout.sets };
   guide.stop(); clearInterval(autoTimer);
-  $("home").style.display = "none"; $("live").style.display = "block";
+  for (const id of SCREENS) $(id).hidden = true;
+  $("live").style.display = "block";
   $("count").textContent = "0"; $("stats").textContent = ""; $("missed").textContent = "";
-  $("exName").textContent = NAMES[settings.exercise];
+  $("summary").hidden = true; $("camCheck").hidden = true;
+  $("exName").textContent = "";
   // must run inside the tap, or iPhone keeps the page silent
   voice.say("Loading your coach.", 1);
   setCue("Loading…");
@@ -1575,7 +1936,7 @@ async function start(file) {
     }
     const model = await getModel(settings.model);
     if (s.stopped) return release(s);
-    try { s.lock = await navigator.wakeLock?.request("screen"); } catch { }
+    requestWake(s);
     runSession(s, settings, model, video, energy);
   } catch (e) { if (!s.stopped) fail(e); }
 }
@@ -1614,34 +1975,88 @@ function drawBody(points, live, w, t) {
   }
 }
 
+// camera setup check: light, head, feet (or hips), distance, side-on
+const shade = Object.assign(document.createElement("canvas"), { width: 16, height: 12 }).getContext("2d", { willReadFrequently: true });
+function brightness(source) {
+  try { shade.drawImage(source, 0, 0, 16, 12); const d = shade.getImageData(0, 0, 16, 12).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; return s / (d.length / 4); }
+  catch { return 128; }
+}
+function framing(points, w, h, ex, light) {
+  const upper = ex === "curl" || ex === "press";
+  const lying = ex === "pushup";
+  const dark = light < 28;
+  const checks = [["Light", !dark]];
+  if (!points) return { ok: false, checks: checks.concat([["You in view", false]]), tip: dark ? "It's too dark. Turn on a light or face a window." : "I can't see you yet. Stand 2 to 3 metres from the phone." };
+  const inside = i => points[i].v > 0.5 && points[i].x > 0.015 * w && points[i].x < 0.985 * w && points[i].y > 0.015 * h && points[i].y < 0.985 * h;
+  const head = inside(0) || inside(7) || inside(8);
+  const feet = upper ? inside(23) || inside(24) : inside(27) || inside(28) || inside(29) || inside(30);
+  const keys = [0, 7, 8, 11, 12, 15, 16, 23, 24, 25, 26, 27, 28].filter(i => points[i].v > 0.5);
+  const xs = keys.map(i => points[i].x / w), ys = keys.map(i => points[i].y / h);
+  const span = keys.length ? (lying ? Math.max(...xs) - Math.min(...xs) : Math.max(...ys) - Math.min(...ys)) : 0;
+  const edge = keys.some(i => points[i].x < 0.01 * w || points[i].x > 0.99 * w || points[i].y < 0.01 * h || points[i].y > 0.99 * h);
+  const far = span < (upper ? 0.3 : 0.35);
+  const shW = Math.hypot(points[11].x - points[12].x, points[11].y - points[12].y);
+  const torso = Math.hypot((points[11].x + points[12].x - points[23].x - points[24].x) / 2, (points[11].y + points[12].y - points[23].y - points[24].y) / 2) || 1;
+  const side = ex === "press" || shW / torso < 0.55;
+  checks.push(["Head", head], [upper ? "Hips" : "Feet", feet], ["Distance", !edge && !far]);
+  if (ex !== "press") checks.push(["Side-on", side]);
+  const tip = dark ? "It's too dark. Turn on a light or face a window."
+    : !head ? "Move back or tilt the phone up. I can't see your head."
+    : !feet ? (upper ? "Move back. I can't see your hips." : "Move back. I can't see your feet.")
+    : edge ? "Move back a little. You're at the edge."
+    : far ? "Come a bit closer to the phone."
+    : !side ? "Turn side-on to the phone." : "";
+  return { ok: !tip, checks, tip };
+}
+
+function setSummary(sum) {
+  $("summary").hidden = false;
+  $("sTitle").textContent = sum.title;
+  $("sBig").textContent = sum.big;
+  $("sSlips").textContent = sum.slips;
+  $("sSlips").style.color = sum.slipCount ? "var(--warn)" : "var(--go)";
+  $("sFix").textContent = sum.fix;
+  $("sNext").textContent = sum.next || "";
+  $("sRest").textContent = "";
+}
+const worstOf = faults => Object.keys(faults || {}).filter(k => faults[k] > 0).sort((a, b) => faults[b] - faults[a])[0];
+
 // the coaching loop; `source` is the camera video (or a test video)
 function runSession(s, settings, model, source, energy) {
   const voice = s.voice;
-  let coach = null, detector = null, current = settings.exercise === "auto" ? null : settings.exercise, knees = settings.knees;
-  let smooth, setNo = 0, restUntil = null, warned = false, learn = $("learn").checked && settings.exercise === "squat", warnUntil = 0;
+  const blocks = settings.blocks || [{ exercise: settings.exercise, sets: settings.sets, target: settings.target, knees: settings.knees, kg: settings.kg }];
+  s.sets ??= []; s.workout ??= { plan: false, at: Date.now(), sets: s.sets };
+  let bi = 0, block = blocks[0];
+  let coach = null, detector = null, current = block.exercise === "auto" ? null : block.exercise, knees = block.knees;
+  let smooth, setNo = 0, restUntil = null, warned = false, finalRest = false, nextSay = null, learn = $("learn").checked && block.exercise === "squat" && !settings.blocks;
+  let lightAt = -1e9, light = 128, lostSince = null, lastFrameSay = -1e9;
   const t0 = performance.now();
+  const kgOf = () => current === "pushup" ? 0 : (block.kg ?? settings.kg ?? 0);
   const makeCoach = () => {
-    const same = load("squat.history", []).filter(h => !h.partial && exOf(h) === current && h.target === settings.target && (h.kg || 0) === settings.kg).at(-1);
+    const same = load("squat.history", []).filter(h => !h.partial && exOf(h) === current && h.target === block.target && (h.kg || 0) === kgOf()).at(-1);
     coach = Coach.createExerciseCoach(current, {
-      target: settings.target, style: settings.style, tempo: settings.tempo, strict: settings.strict, learn: learn && current === "squat", moreSets: setNo < settings.sets,
-      profile: load("squat.profile", null), lastClean: same?.clean, knees, feet: settings.model !== "lite", readyMs: settings.exercise === "auto" ? 250 : 1000
+      target: block.target, style: settings.style, tempo: settings.tempo, strict: settings.strict, learn: learn && current === "squat",
+      moreSets: setNo < block.sets || bi < blocks.length - 1, framing: true,
+      profile: load("squat.profile", null), lastClean: same?.clean, knees, feet: settings.model !== "lite", readyMs: block.exercise === "auto" ? 250 : 1000
     });
-    $("exName").textContent = NAMES[current];
+    $("exName").textContent = label(current, knees);
     mini.set({ exercise: current, knees: current === "pushup" && knees, view: "side" });
   };
   const nextSet = () => {
-    setNo++; restUntil = null; warned = false;
-    if (settings.exercise === "auto") { coach = null; current = null; detector = Coach.createDetector(); $("exName").textContent = "Auto-detect"; mini.set({ exercise: "squat" }); }
+    if (setNo >= block.sets) { bi++; block = blocks[bi]; setNo = 0; knees = block.knees; current = block.exercise === "auto" ? null : block.exercise; }
+    setNo++; restUntil = null; warned = false; nextSay = null; finalRest = false;
+    $("summary").hidden = true;
+    if (block.exercise === "auto") { coach = null; current = null; detector = Coach.createDetector(); $("exName").textContent = "Auto-detect"; mini.set({ exercise: "squat" }); }
     else makeCoach();
     smooth = Coach.createSmoother();
-    $("count").textContent = "0"; $("missed").textContent = ""; $("skip").style.display = "none";
-    $("setNo").textContent = `Set ${setNo} of ${settings.sets}` + (settings.kg && current !== "pushup" ? ` · ${settings.kg} kg` : "");
+    $("count").innerHTML = `0<small> / ${+block.target}</small>`; $("missed").textContent = ""; $("skip").style.display = "none";
+    $("setNo").textContent = (blocks.length > 1 ? `Exercise ${bi + 1} of ${blocks.length} · ` : "") + `Set ${setNo} of ${block.sets}` + (kgOf() ? ` · ${kgOf()} kg` : "");
   };
   const record = (r, partial) => {
-    if (!s.test) save("squat.history", load("squat.history", []).concat({
-      at: Date.now(), ex: current, reps: r.reps, clean: r.clean, misses: r.misses, faults: r.faults, target: settings.target, set: setNo, kg: current === "pushup" ? 0 : settings.kg,
-      knees: current === "pushup" ? knees : undefined, depthTarget: r.depthTarget, leanLimit: r.leanLimit, fps: s.fps, log: r.log, partial
-    }).slice(-300));
+    const entry = { at: Date.now(), ex: current, reps: r.reps, clean: r.clean, misses: r.misses, faults: r.faults, target: block.target, set: setNo, kg: kgOf(),
+      knees: current === "pushup" ? knees : undefined, depthTarget: r.depthTarget, leanLimit: r.leanLimit, fps: s.fps, log: r.log, partial };
+    s.sets.push(entry);
+    if (!s.test) save("squat.history", load("squat.history", []).concat(entry).slice(-300));
   };
   // keep the rep log when a set is stopped early
   s.savePartial = () => { if (coach && coach.state.phase === "active" && coach.partial().log.length) record(coach.partial(), true); };
@@ -1649,7 +2064,7 @@ function runSession(s, settings, model, source, energy) {
   s.skip = () => { if (restUntil) restUntil = performance.now(); };
   model.detectForVideo(source, performance.now());
   let lastTime = -1, frames = 0, since = performance.now(), fps = 0, busy = 0;
-  const intro = settings.exercise === "auto" ? "Stand side on, head to toe in view, and start your exercise." : Guide.EX[settings.exercise].setup;
+  const intro = block.exercise === "auto" ? "Stand side on, head to toe in view, and start your exercise." : (blocks.length > 1 ? label(current, knees) + " first. " : "") + Guide.EX[block.exercise].setup;
   voice.say(intro, 2);
   setTimeout(() => { if (!s.stopped && voice.delay === null) $("cue").textContent = "No sound? Check the volume, or open this page in Chrome or Safari."; }, 4000);
 
@@ -1664,16 +2079,22 @@ function runSession(s, settings, model, source, energy) {
     const settingUp = !coach || coach.state.phase === "setup";
     showMini(true);
     if (settingUp || restUntil) mini.render((performance.now() - t0) / 1000);
+    $("hud").classList.toggle("panelOn", !!restUntil || settingUp);
     if (restUntil) {
       ctx.save();
       if (settings.facing === "user") { ctx.translate(w, 0); ctx.scale(-1, 1); }
       ctx.drawImage(source, 0, 0, w, h);
       ctx.restore();
+      $("light").className = ""; $("camCheck").hidden = true;
       const left = Math.ceil((restUntil - t) / 1000);
-      if (left <= 0) { nextSet(); voice.say(`Set ${setNo}. Get ready.`, 3); }
-      else {
-        setCue(`Rest ${left}s`);
-        if (left <= 10 && !warned && settings.rest > 15) { warned = true; voice.say("Ten seconds.", 2); }
+      if (nextSay && t > nextSay.at) { voice.say(nextSay.text, 2, { expires: performance.now() + 8000 }); nextSay = null; }
+      if (left <= 0) {
+        if (finalRest) { finish(s); return; }
+        nextSet(); voice.say(setNo === 1 ? `${label(current || "auto", knees)}. Get ready.` : `Set ${setNo}. Get ready.`, 3);
+      } else {
+        $("sRest").textContent = finalRest ? "" : `Rest ${left}s`;
+        setCue(finalRest ? "Great work." : "Breathe. Shake it out.");
+        if (left <= 10 && !warned && !finalRest && settings.rest > 15) { warned = true; voice.say("Ten seconds.", 2); }
       }
       return;
     }
@@ -1690,6 +2111,19 @@ function runSession(s, settings, model, source, energy) {
     if (points) drawBody(points, coach ? coach.live : { parts: [] }, w, t);
     ctx.restore();
 
+    // camera check: shown while setting up, spoken whenever the body is out of view
+    if (t - lightAt > 1000) { lightAt = t; light = brightness(source); }
+    const fr = framing(points, w, h, current || "squat", light);
+    $("camCheck").hidden = !settingUp;
+    if (settingUp) {
+      $("checks").innerHTML = fr.checks.map(([n, ok]) => `<li class="${ok ? "ok" : "no"}">${n}</li>`).join("");
+      $("checkTip").textContent = fr.ok ? "All good. Get into position." : fr.tip;
+    }
+    if (fr.ok) lostSince = null; else lostSince ??= t;
+    if (!fr.ok && t - lostSince > (settingUp ? 800 : 1500) && t - lastFrameSay > 6000 && fr.tip !== "Turn side-on to the phone.") {
+      lastFrameSay = t; voice.say(fr.tip, 2, { warn: !settingUp });
+    }
+
     if (!coach) {
       const found = detector(points, w, h, t);
       if (found) {
@@ -1697,20 +2131,39 @@ function runSession(s, settings, model, source, energy) {
         makeCoach();
         voice.say(`${NAMES[current]}. I'll count from your next rep.`, 3);
         s.onEvent?.({ type: "detected", exercise: current, knees, t });
-      } else setCue("Start your exercise. I'm watching.");
+      } else if (fr.ok) setCue("Start your exercise. I'm watching.");
     } else for (const e of coach.update(points, w, h, t)) {
       s.onEvent?.(Object.assign({ t }, e));
-      if (e.type === "say" && e.warn) { beep(); warnUntil = t + 900; setCue(e.text, true); }
+      if (e.type === "say" && e.warn) { beep(); setCue(e.text, true); }
       if (e.type === "say") voice.say(e.text, e.pri, { warn: e.warn, rate: energy ? 1.2 : 1.0, pitch: energy ? 1.1 : 0.95 });
-      if (e.type === "rep") $("count").textContent = e.reps;
+      if (e.type === "rep") $("count").innerHTML = `${+e.reps}<small> / ${+block.target}</small>`;
       if (e.type === "miss") $("missed").textContent = e.misses + " not counted";
       if (e.type === "profile") { save("squat.profile", e.profile); $("learn").checked = false; }
       if (e.type === "done") {
-        $("count").textContent = e.reps;
+        $("count").innerHTML = `${+e.reps}<small> / ${+block.target}</small>`;
         record(e);
         learn = false;
-        if (setNo < settings.sets) { restUntil = t + settings.rest * 1000; $("skip").style.display = "block"; }
-        else $("stop").textContent = "Finish";
+        const tries = e.reps + (e.misses || 0), slips = Math.max(0, tries - e.clean), worst = worstOf(e.faults);
+        const moreSets = setNo < block.sets, moreBlocks = bi < blocks.length - 1;
+        let next = "";
+        if (moreSets) next = `Next: set ${setNo + 1} of ${block.sets}`;
+        else if (moreBlocks) {
+          const nb = blocks[bi + 1], how = nb.exercise === "auto" ? "" : " " + Guide.EX[nb.exercise].setup;
+          next = `Next: ${label(nb.exercise, nb.knees)}.${how}`;
+          mini.set({ exercise: nb.exercise === "auto" ? "squat" : nb.exercise, knees: nb.exercise === "pushup" && nb.knees, view: "side" });
+          nextSay = { at: t + 5000, text: `Next up: ${label(nb.exercise, nb.knees)}.${how}` };
+        }
+        setSummary({
+          title: `${label(current, knees)} · set ${setNo} done`,
+          big: `${e.clean} good rep${e.clean === 1 ? "" : "s"}`,
+          slips: slips ? `${slips} form slip${slips === 1 ? "" : "s"}${worst ? ": " + NOTES[worst] : ""}` : "No form slips",
+          slipCount: slips,
+          fix: worst ? "Fix next: " + FIX[worst] : "Clean set. Keep that form.",
+          next
+        });
+        if (moreSets || moreBlocks) { finalRest = false; restUntil = t + (moreSets ? settings.rest : Math.max(settings.rest, 45)) * 1000; $("skip").textContent = "Skip rest"; }
+        else { finalRest = true; restUntil = t + 7000; $("skip").textContent = "See results"; }
+        $("skip").style.display = "block";
       }
     }
 
@@ -1723,7 +2176,7 @@ function runSession(s, settings, model, source, energy) {
     frames++;
     if (t - since > 1000) { fps = Math.round(frames * 1000 / (t - since)); frames = 0; since = t; }
     s.fps = fps;
-    $("stats").textContent = `${fps} FPS\nframe ${Math.round(busy)} ms\nvoice ${voice.delay ?? "–"} ms`;
+    $("stats").textContent = `${fps} FPS · ${Math.round(busy)} ms · voice ${voice.delay ?? "–"} ms`;
   };
   loop();
 }
@@ -1735,52 +2188,126 @@ function release(s) {
   s.lock?.release().catch(() => { });
 }
 
+function closeLive(s) {
+  if (session === s) session = null;
+  s.stopped = true;
+  cancelAnimationFrame(s.frame); release(s); s.voice.stop();
+  $("live").style.display = "none";
+  $("stop").textContent = "Stop"; $("mini").style.display = "none"; $("summary").hidden = true; $("camCheck").hidden = true;
+}
+
 function stop() {
   const s = session; if (!s) return;
-  session = null; s.stopped = true;
   s.savePartial?.();
-  cancelAnimationFrame(s.frame); release(s); s.voice.stop();
-  $("live").style.display = "none"; $("home").style.display = "block";
-  $("stop").textContent = "Stop"; $("mini").style.display = "none";
-  showHome(); showGuide(); guide.start();
+  closeLive(s);
+  if (!s.test && s.sets?.some(x => !x.partial)) return showResults(s);
+  if (s.workout?.plan) show("home"); else { showGuide(); showLog(); show("exPage"); }
 }
+function finish(s) { closeLive(s); if (s.test) { showGuide(); showLog(); show("exPage"); } else showResults(s); }
+
+// ---------- results ----------
+function showResults(s) {
+  const sets = s.sets.filter(x => !x.partial), w = s.workout || {};
+  const good = sets.reduce((a, x) => a + (x.clean || 0), 0), tries = sets.reduce((a, x) => a + x.reps + (x.misses || 0), 0);
+  const score = tries ? Math.round(100 * good / tries) : 0;
+  const faults = {};
+  for (const x of sets) for (const k in x.faults || {}) faults[k] = (faults[k] || 0) + x.faults[k];
+  const worst = worstOf(faults), mins = Math.max(1, Math.round((Date.now() - (w.at || Date.now())) / 60000));
+  $("dEyebrow").textContent = w.plan ? `Week ${Math.min(w.week, PLAN.length)} workout done` : "Done";
+  $("dTitle").textContent = score >= 85 ? "Great form" : score >= GOOD_SCORE ? "Nice work" : "Good effort";
+  $("dScore").textContent = score + "%";
+  $("dArc").style.stroke = score >= GOOD_SCORE ? "#3ddc84" : "#ffb02e";
+  $("dArc").style.strokeDashoffset = String(263.9 * (1 - score / 100));
+  $("dReps").textContent = good; $("dSlips").textContent = Math.max(0, tries - good); $("dMins").textContent = mins;
+  $("dFixBox").hidden = !worst;
+  $("dFix").textContent = worst ? `Main thing to fix: ${NOTES[worst]}. ${FIX[worst]}` : "";
+  $("dSets").innerHTML = "<tr><th>Exercise</th><th>Set</th><th>Good</th><th>Slips</th></tr>" + sets.map(x => `<tr><td>${esc(label(exOf(x), x.knees))}</td><td>${+x.set}</td><td>${+x.clean}</td><td>${Math.max(0, x.reps + (x.misses || 0) - x.clean)}</td></tr>`).join("");
+  let msg = "";
+  if (w.plan) {
+    const p = planState();
+    const complete = w.blocks.every(b => sets.filter(x => exOf(x) === b.exercise).length >= b.sets);
+    if (complete && score >= GOOD_SCORE) {
+      p.done++;
+      if (p.done >= 3 && p.week < PLAN.length) { p.week++; p.done = 0; msg = `That's 3 good workouts. Week ${p.week} is next, and it steps up a little.`; }
+      else if (p.week >= PLAN.length) { p.done = Math.min(p.done, 3); msg = "You're on the top week of the plan."; }
+      else msg = `${p.done} of 3 good workouts this week.`;
+    } else if (!complete) msg = "Workout stopped early, so it doesn't count toward moving up yet.";
+    else msg = `Form score under ${GOOD_SCORE}%, so this one doesn't count toward moving up. Same plan next time, cleaner reps.`;
+    save("coach.plan", p);
+  }
+  $("dPlan").textContent = msg;
+  save("coach.workouts", load("coach.workouts", []).concat({ at: w.at || Date.now(), plan: !!w.plan, week: w.week, good, tries, score, mins }).slice(-200));
+  show("donePage");
+  speak(`${$("dTitle").textContent}. ${good} good reps, form score ${score} percent.` + (worst ? ` Next time: ${FIX[worst]}` : ""));
+}
+$("dCool").onclick = () => { unlockAudio(); runTimer(COOLDOWN, "Cool-down", () => { speak("All done. Well done today."); show("home"); }); };
+$("dHome").onclick = () => { speechSynthesis.cancel(); show("home"); };
 
 function fail(e) {
   console.error(e);
-  stop();
+  const s = session;
+  if (s) closeLive(s);
+  showGuide(); show("exPage");
   $("error").textContent = e?.name === "NotAllowedError"
     ? "Camera access was blocked. Allow the camera for this site, then tap Start again."
     : "Could not start: " + (e?.message || e) + ". Check your internet connection and try again.";
 }
 
-$("start").onclick = () => start();
+$("start").onclick = () => { unlockAudio(); start(); };
 $("fileBtn").onclick = () => { $("fileNote").hidden = false; $("file").click(); };
 $("file").onchange = () => { const f = $("file").files[0]; $("file").value = ""; if (f) start(f); };
 $("stop").onclick = stop;
 $("skip").onclick = () => session?.skip?.();
+$("backHome").onclick = $("backHome2").onclick = () => { stopReading(); show("home"); };
+$("openSettings").onclick = () => show("settingsPage");
 $("copyLog").onclick = async () => {
   const list = load("squat.history", []);
   const ex = exercise === "auto" ? exOf(list.at(-1) || {}) : exercise;
   const last = [...list].reverse().find(h => exOf(h) === ex);
   try { await navigator.clipboard.writeText(JSON.stringify(last)); $("copyLog").textContent = "Copied"; }
-  catch { $("copyLog").textContent = "Could not copy. Use Save backup."; }
+  catch { $("copyLog").textContent = "Could not copy. Use Save a backup file in Settings."; }
   setTimeout(() => $("copyLog").textContent = "Copy rep log", 2500);
 };
-$("reset").onclick = () => { try { localStorage.removeItem("squat.profile"); } catch { } showHome(); };
+$("reset").onclick = () => { try { localStorage.removeItem("squat.profile"); } catch { } $("reset").textContent = "Squat depth reset"; setTimeout(() => $("reset").textContent = "Reset my squat depth", 2500); };
+let wipeArmed = 0;
+$("wipe").onclick = () => {
+  if (Date.now() - wipeArmed > 4000) { wipeArmed = Date.now(); $("wipe").textContent = "Tap again to delete everything"; setTimeout(() => $("wipe").textContent = "Delete all my history", 4000); return; }
+  wipeArmed = 0;
+  for (const k of ["squat.history", "coach.workouts", "coach.plan", "squat.profile"]) try { localStorage.removeItem(k); } catch { }
+  $("wipe").textContent = "History deleted";
+};
 $("backup").onclick = () => {
-  const data = JSON.stringify({ history: load("squat.history", []), profile: load("squat.profile", null) }, null, 2);
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([data], { type: "application/json" })), download: "squat-backup.json" });
+  const data = JSON.stringify({ history: load("squat.history", []), workouts: load("coach.workouts", []), plan: load("coach.plan", null), profile: load("squat.profile", null) }, null, 2);
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([data], { type: "application/json" })), download: "coach-backup.json" });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
-for (const id of ["target", "sets", "rest", "kg", "style", "facing", "model", "tempo", "strict"]) $(id).addEventListener("change", saveSettings);
+for (const id of KEYS.concat(CHECKS)) $(id).addEventListener("change", () => { saveSettings(); if (id === "warm" || id === "planRest") renderHome(); if (id === "model") checkOffline(); });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { stop(); guide.stop(); stopReading(); }
-  else if (!session) guide.start();
+  if (document.hidden) { if (session) stop(); timer?.abort(); guide.stop(); stopReading(); }
+  else if (!session && !$("exPage").hidden) guide.start();
 });
+
+// ---------- install and offline ----------
+async function checkOffline() {
+  if (!("caches" in window)) { $("offline").textContent = ""; return; }
+  try {
+    const hit = await caches.match(modelUrl($("model").value));
+    $("offline").textContent = hit ? "Works offline: ready." : "Works offline after your first workout on this phone.";
+  } catch { }
+}
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("installBtn").hidden = false; });
+addEventListener("appinstalled", () => { $("installBtn").hidden = true; installEvt = null; });
+$("installBtn").onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => { }); installEvt = null; $("installBtn").hidden = true; };
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+$("iosHint").hidden = !(/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone);
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").then(() => checkOffline()).catch(() => { });
+$("version").textContent = `Version ${APP_VERSION}. Body tracking runs on this device with MediaPipe ${VERSION}.`;
+
 restoreSettings();
+drawCards();
 showGuide();
-showHome();
-guide.start();
+show("home");
+checkOffline();
 </script>
 </body>
 </html>
