@@ -165,7 +165,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
     let depth = (opt.profile && opt.profile.depth) || 80;
     let leanMax = (opt.profile && opt.profile.lean) || 50;
     let learning = !!opt.learn, samples = [];
-    let phase = "setup", reps = 0, clean = 0, rep = null, standingSince = null, lostSince = null, frontSince = null;
+    let phase = "setup", reps = 0, clean = 0, rep = null, standingSince = null, lostSince = null, frontSince = null, setupBend = false, slowAt = -9;
     let heelBase = 0, heelSamples = [], lastActivity = 0, lastLine = "", out = [], downStart = null;
     const log = [];
     const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
@@ -211,7 +211,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       let text = (WORDS[reps] || String(reps)) + ".";
       if (left === 2) text += " Two more.";
       if (left === 1) text += " Last one!";
-      if (opt.tempo && fast && !r.faults.has("depth")) text += " Slower on the way down.";
+      if (opt.tempo && fast && !r.faults.has("depth") && reps - slowAt >= 3) { slowAt = reps; text += " Slower on the way down."; }
       else if (left > 2 && r.faults.size === 0 && reps % 2 === 1) text += " " + pick(lines.good);
       say(text, 2);
     }
@@ -232,6 +232,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       out = [];
       if (phase === "done") return out;
       const m = points ? measure(points, w, h) : null;
+      if (m && opt.feet === false) m.heel = null; // the lite model is too rough at the feet to judge heels
 
       if (!m || !m.visible) {
         standingSince = null;
@@ -250,20 +251,22 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       }
 
       if (phase === "setup") {
+        if (m.thigh > 45) setupBend = true; // already squatting: start after this rep, not after a 1 s pause
         const standing = m.thigh < 20 && m.lean < 25 && m.front <= 0.55;
         if (!standing) { standingSince = null; heelSamples = []; return out; }
         if (standingSince === null) standingSince = t;
         if (m.heel !== null) heelSamples.push(m.heel);
-        if (t - standingSince >= (opt.readyMs || 1000)) {
+        if (t - standingSince >= (setupBend ? 250 : (opt.readyMs || 1000))) {
           heelBase = heelSamples.length ? heelSamples.reduce((a, b) => a + b, 0) / heelSamples.length : 0;
-          phase = "active"; lastActivity = t;
-          say(learning ? "Show me three of your best squats." : pick(lines.ready), 2);
+          phase = "active"; lastActivity = t; lastSaid.idle = t;
+          say(learning ? "Show me three of your best squats." : setupBend ? "I see you. Counting from your next rep." : pick(lines.ready), 2);
         }
         return out;
       }
 
       if (!rep) {
         if (m.thigh <= 20) downStart = null; else if (downStart === null) downStart = t;
+        if (m.thigh < 15 && m.heel !== null) heelBase = 0.8 * heelBase + 0.2 * m.heel; // keep the flat-foot baseline fresh between reps
         if (m.thigh > 30) rep = { max: m.thigh, maxLean: m.lean, maxHeel: 0, low: m.thigh, up: false, faults: new Set(), t0: downStart ?? t, bottomAt: t };
         else sayEvery("idle", 8000, Math.max(t, lastActivity), pick(lines.idle), 1);
         if (!rep) return out;
@@ -276,7 +279,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
 
       if (!learning) {
         // most important fault first; one cue per frame, once per rep
-        const heelUp = held(rep, "heelSince", m.heel !== null && m.heel - heelBase > 0.11, t, 250);
+        const heelUp = held(rep, "heelSince", m.heel !== null && m.heel - heelBase > 0.14, t, 300);
         const leaning = held(rep, "leanSince", m.lean > leanMax, t, 200);
         if (heelUp && !rep.faults.has("heel")) { rep.faults.add("heel"); say("Heels down.", 3, true); }
         else if (leaning && !rep.faults.has("lean")) { rep.faults.add("lean"); say("Chest up.", 3, true); }
@@ -430,7 +433,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
   function createRepCoach(spec, opt) {
     const lines = LINES[opt.style] || LINES.energy;
     const target = opt.target || 10;
-    let phase = "setup", reps = 0, clean = 0, rep = null, readySince = null, lostSince = null;
+    let phase = "setup", reps = 0, clean = 0, rep = null, readySince = null, lostSince = null, setupRep = false, slowAt = -9;
     let lastActivity = 0, lastLine = "", out = [], downStart = null, samples = [], base = {};
     const log = [], lastSaid = {}, faults = { depth: 0, return: 0 };
     spec.checks.forEach(c => { faults[c.key] = 0; });
@@ -465,7 +468,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       let text = (WORDS[reps] || String(reps)) + ".";
       if (left === 2) text += " Two more.";
       if (left === 1) text += " Last one!";
-      if (opt.tempo && fast && !r.faults.has("depth")) text += " " + spec.slowCue;
+      if (opt.tempo && fast && !r.faults.has("depth") && reps - slowAt >= 3) { slowAt = reps; text += " " + spec.slowCue; }
       else if (left > 2 && r.faults.size === 0 && reps % 2 === 1) text += " " + pick(lines.good);
       say(text, 2);
     }
@@ -502,14 +505,15 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
 
       if (phase === "setup") {
         if (lastSaid.setup === undefined) lastSaid.setup = t;
+        if (m.s > spec.minPeak) setupRep = true; // already mid-set: start after this rep
         if (!m.ready) { readySince = null; samples = []; sayEvery("setup", 7000, t, spec.setupCue, 1); return out; }
         if (readySince === null) readySince = t;
         samples.push(m);
         for (const c of spec.setupChecks || []) if (lastSaid["s_" + c.key] === undefined && c.test(m)) { lastSaid["s_" + c.key] = t; say(c.cue, 2, true); }
-        if (t - readySince >= (opt.readyMs || 1000)) {
+        if (t - readySince >= (setupRep ? 250 : (opt.readyMs || 1000))) {
           base = spec.base ? spec.base(samples) : {};
           phase = "active"; lastActivity = t; lastSaid.idle = t;
-          say(pick(lines.ready), 2);
+          say(setupRep ? "I see you. Counting from your next rep." : pick(lines.ready), 2);
         }
         return out;
       }
@@ -1455,7 +1459,7 @@ function runSession(s, settings, model, source, energy) {
     const same = load("squat.history", []).filter(h => exOf(h) === current && h.target === settings.target && (h.kg || 0) === settings.kg).at(-1);
     coach = Coach.createExerciseCoach(current, {
       target: settings.target, style: settings.style, tempo: settings.tempo, learn: learn && current === "squat", moreSets: setNo < settings.sets,
-      profile: load("squat.profile", null), lastClean: same?.clean, knees, readyMs: settings.exercise === "auto" ? 250 : 1000
+      profile: load("squat.profile", null), lastClean: same?.clean, knees, feet: settings.model !== "lite", readyMs: settings.exercise === "auto" ? 250 : 1000
     });
     $("exName").textContent = NAMES[current];
     mini.set({ exercise: current, knees: current === "pushup" && knees, view: "side" });
