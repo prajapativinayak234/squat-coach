@@ -87,8 +87,16 @@
   .full{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:calc(18px + env(safe-area-inset-top)) 20px calc(22px + env(safe-area-inset-bottom));z-index:5}
   .tTop{width:100%;display:flex;justify-content:space-between;font-size:clamp(17px,3.2vmin,26px);font-weight:700;color:var(--dim)}
   #tPhase{color:var(--go);text-transform:uppercase;letter-spacing:1px}
-  #tName{font-size:clamp(34px,8vmin,76px);line-height:1.1;margin:0 0 10px}
-  #tHow{font-size:clamp(19px,3.6vmin,32px);color:#cfd6da;max-width:900px;margin:0 auto}
+  #tName{font-size:clamp(28px,6.4vmin,60px);line-height:1.1;margin:6px 0 6px}
+  #tHow{font-size:clamp(18px,3.3vmin,28px);color:#cfd6da;max-width:900px;margin:0 auto}
+  .tStage{position:relative;flex:1 1 auto;min-height:180px;width:100%;max-width:760px;margin:10px 0;border-radius:22px;overflow:hidden;background:#151b20}
+  #tAnim{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #tMove{position:absolute;left:0;right:0;bottom:12px;font-size:clamp(22px,5vmin,42px);font-weight:900;color:#fff;text-shadow:0 2px 10px #000}
+  .tRow{display:flex;align-items:center;justify-content:center;gap:18px;width:100%;max-width:760px;margin-bottom:12px}
+  .tInfo{text-align:left}
+  .tSafe{margin:6px 0 0;color:var(--dim);font-size:clamp(14px,2.6vmin,18px)}
+  #timer .ring{width:min(26vmin,150px);flex:none}
+  #timer #tLeft{font-size:clamp(36px,9vmin,72px)}
   .ring{position:relative;width:min(62vmin,360px);aspect-ratio:1}
   .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
   .ring circle{fill:none;stroke-width:9}
@@ -152,6 +160,16 @@
   .fixbox p{margin:0;color:#ffe2b0;font-size:18px;font-weight:600}
   .center{text-align:center}
   @media (max-height:520px){
+    #timer:not([hidden]){display:grid;grid-template-columns:1.15fr 1fr;grid-template-rows:auto auto 1fr auto;gap:4px 18px;text-align:left;align-items:start}
+    #timer .tTop{grid-column:1/-1}
+    #timer .tStage{grid-column:1;grid-row:2/5;margin:0;height:100%;min-height:0}
+    #timer .tHead{grid-column:2;grid-row:2}
+    #timer .tRow{grid-column:2;grid-row:3;justify-content:flex-start;margin:0}
+    #timer .tBtns{grid-column:2;grid-row:4}
+    #timer #tName{font-size:clamp(22px,6vmin,38px)}
+    #timer #tHow{font-size:clamp(15px,3.8vmin,22px);margin:0}
+    #timer .ring{width:min(30vmin,120px)}
+    #timer .tBtns button{padding:12px;font-size:17px}
     #count{font-size:clamp(64px,22vmin,140px)}
     #cue{font-size:clamp(20px,5.6vmin,40px);padding:.25em .5em}
     #exName{font-size:18px} #setNo{font-size:15px} #missed{font-size:16px}
@@ -243,6 +261,7 @@
     <label>Warm-up and cool-down in workouts <input id="warm" type="checkbox" checked></label>
     <label>Only count good reps <input id="strict" type="checkbox" checked></label>
     <label>Speed coaching <input id="tempo" type="checkbox" checked></label>
+    <label>Voice speed <select id="vspeed"><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option></select></label>
     <label>Trainer voice <select id="style"><option value="energy">High energy</option><option value="calm">Calm</option></select></label>
     <label>Camera <select id="facing"><option value="user">Front</option><option value="environment">Back</option></select></label>
     <label>Body tracking <select id="model"><option value="full">Full (recommended)</option><option value="lite">Lite (fastest)</option><option value="heavy">Heavy (slow on most phones)</option></select></label>
@@ -260,12 +279,15 @@
 
 <section id="timer" class="full" hidden>
   <div class="tTop"><span id="tPhase">Warm-up</span><span id="tStep">1 of 5</span></div>
-  <div>
+  <div class="tHead">
     <h1 id="tName"></h1>
     <p id="tHow"></p>
   </div>
-  <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" stroke="#2c343a"/><circle id="tArc" cx="50" cy="50" r="44" stroke="#3ddc84" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/></svg><div id="tLeft">30</div></div>
-  <p id="tNext"></p>
+  <div class="tStage"><canvas id="tAnim" aria-label="Trainer showing the move"></canvas><div id="tMove"></div></div>
+  <div class="tRow">
+    <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" stroke="#2c343a"/><circle id="tArc" cx="50" cy="50" r="44" stroke="#3ddc84" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="0"/></svg><div id="tLeft">30</div></div>
+    <div class="tInfo"><p id="tNext"></p><p class="tSafe">Go gently. Stop if anything hurts.</p></div>
+  </div>
   <div class="tBtns"><button id="tPause">Pause</button><button id="tSkip">Next</button><button id="tEnd">Skip all</button></div>
 </section>
 
@@ -360,6 +382,39 @@
   const summary = (lines, reps, misses, streak) => (streak >= MAX_MISSES ? "Five misses in a row, so let's end this set. Rest and check your camera view." : lines.done) +
     " " + reps + " good reps." + (misses ? " " + misses + " didn't count." : "");
 
+  /* One correction at a time, most important first. A cue is said once, again only every REPEAT ms
+     while the mistake lasts, in simpler words after two tries, and "Good." once it is fixed. */
+  /* One correction at a time, most important first. A cue is said once, again only every REPEAT ms
+     while the mistake lasts, in simpler words after two tries. It stays on screen until a rep is done
+     without that mistake, and then the rep count says "Good." */
+  function createCorrector(say) {
+    const REPEAT = 4500, GAP = 2500;
+    const state = {};
+    let lastAt = -1e9, shown = null;
+    return {
+      mark(t) { lastAt = t; },
+      // active: [key, text, simpler text, fault] that hold now, most important first
+      frame(active, t) {
+        const top = active[0];
+        if (!top) return;
+        const s = state[top[0]] || (state[top[0]] = { n: 0, at: -1e9, fault: top[3] || top[0] });
+        if (t - lastAt < GAP || t - s.at < REPEAT) return;
+        s.text = s.n >= 2 && top[2] ? top[2] : top[1];
+        s.n++; s.at = lastAt = t; shown = s.text;
+        say(s.text, 3, true);
+      },
+      // a rep finished with these faults: any cue it no longer needs is fixed
+      repDone(faults) {
+        let fixed = false;
+        for (const k of Object.keys(state)) if (!faults.has(state[k].fault)) { fixed = fixed || state[k].n > 0; delete state[k]; }
+        const open = Object.values(state).filter(x => x.text).sort((x, y) => y.at - x.at)[0];
+        shown = open ? open.text : null;
+        return fixed;
+      },
+      get shown() { return shown; }
+    };
+  }
+
   function createCoach(opt) {
     const lines = LINES[opt.style] || LINES.energy;
     const target = opt.target || 10;
@@ -372,18 +427,11 @@
     const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
     const lastSaid = {}, faults = { depth: 0, lean: 0, heel: 0, knees: 0, head: 0 }, hold = {};
     let live = { parts: [] }, pendingFaults = new Set();
-    const REPEAT = 2000, GAP = 1200; // repeat a cue while the mistake lasts, but never back to back
-    // speak a correction now, and again every REPEAT ms while it lasts
-    const correct = (key, fault, text, t) => {
-      if (rep) rep.faults.add(fault); else pendingFaults.add(fault);
-      if (lastSaid.warn !== undefined && t - lastSaid.warn < GAP) return;
-      if (lastSaid["f_" + key] !== undefined && t - lastSaid["f_" + key] < REPEAT) return;
-      lastSaid.warn = lastSaid["f_" + key] = t;
-      say(text, 3, true);
-    };
+    let corr = null; // made once say exists
 
     const pick = list => { const c = list.filter(x => x !== lastLine); lastLine = c[Math.floor(Math.random() * c.length)]; return lastLine; };
     const say = (text, pri, warn) => out.push({ type: "say", text, pri, warn: !!warn });
+    corr = createCorrector(say);
     const sayEvery = (key, ms, t, text, pri, warn) => {
       if (lastSaid[key] === undefined || t - lastSaid[key] >= ms) { lastSaid[key] = t; say(text, pri, warn); }
     };
@@ -408,6 +456,7 @@
         say("Got your depth. Now the real set. " + target + " reps.", 2);
         return;
       }
+      const better = corr.repDone(r.faults);
       const good = !opt.strict || r.faults.size === 0;
       if (good) { reps++; streak = 0; } else { misses++; streak++; }
       if (r.faults.size === 0) clean++;
@@ -418,19 +467,19 @@
         down: round(down, 1), up: round(up, 1), faults: [...r.faults], fast });
       if (!good) {
         out.push({ type: "miss", misses });
-        const fix = { depth: "Go lower.", lean: "Keep your back straight.", heel: "Keep your heels down.", knees: "Bend your knees and sit back.", head: "Keep your head up." };
-        say("Not counted. " + ["depth", "heel", "knees", "lean", "head"].filter(f => r.faults.has(f)).map(f => fix[f])[0], 3, true);
+        const fix = { depth: "Go lower.", lean: "Chest up.", heel: "Heels down.", knees: "Sit back.", head: "Look ahead." };
+        say("Not counted.", 3, true); // the fix itself is already on screen
         if (streak >= MAX_MISSES) finishSet();
         return;
       }
       out.push({ type: "rep", reps, clean });
       if (reps >= target) return finishSet();
       const left = target - reps;
-      let text = (WORDS[reps] || String(reps)) + ".";
+      let text = (WORDS[reps] || String(reps)) + "." + (better ? " Good." : "");
       if (left === 2) text += " Two more.";
       if (left === 1) text += " Last one!";
-      if (opt.tempo && fast && !r.faults.has("depth") && reps - slowAt >= 3) { slowAt = reps; text += " Slower on the way down."; }
-      else if (left > 2 && r.faults.size === 0 && reps % 2 === 1) text += " " + pick(lines.good);
+      if (opt.tempo && fast && !r.faults.has("depth") && reps - slowAt >= 3) { slowAt = reps; text += " Go down slower."; }
+      else if (!better && left > 2 && r.faults.size === 0 && reps % 2 === 1) text += " " + pick(lines.good);
       say(text, 2);
     }
 
@@ -493,14 +542,19 @@
       const kneesFwd = held(hold, "kfwd", m.thigh > 40 && m.kneeOver !== null && m.kneeOver > 0.45, t, 300);
       const headDown = held(hold, "hdown", m.neck !== null && m.neck > 30, t, 500);
       // every mistake that holds right now: its body part goes red and its cue is spoken (most important first)
-      const parts = [];
-      const fix = (on, part, key, fault, text) => { if (on) { parts.push(part); correct(key, fault, text, t); } };
-      fix(heelUp, "foot", "heel", "heel", "Heels down. Weight on your heels.");
-      fix(hinge, "knee", "hinge", "knees", "Bend your knees. Sit down, don't fold forward.");
-      fix(!hinge && backBad, "back", "back", "lean", "Back straight. Chest up.");
-      fix(!hinge && !backBad && hipsFirst, "back", "rise", "lean", "Chest up as you stand. Hips and chest together.");
-      fix(kneesFwd && !heelUp, "shin", "kfwd", "knees", "Knees too far forward. Push your hips back.");
-      fix(headDown, "head", "hdown", "head", "Head up. Eyes forward.");
+      const parts = [], active = [];
+      const fix = (on, part, key, fault, text, alt) => {
+        if (!on) return;
+        parts.push(part); active.push([key, text, alt, fault]);
+        if (rep) rep.faults.add(fault); else pendingFaults.add(fault);
+      };
+      fix(heelUp, "foot", "heel", "heel", "Heels on the floor.", "Push through your heels.");
+      fix(hinge, "knee", "hinge", "knees", "Bend your knees more.", "Sit down, like on a chair.");
+      fix(!hinge && backBad, "back", "back", "lean", "Keep your chest up.", "Look ahead. Lift your chest.");
+      fix(!hinge && !backBad && hipsFirst, "back", "rise", "lean", "Lift your chest as you stand.", "Chest and hips up together.");
+      fix(kneesFwd && !heelUp, "shin", "kfwd", "knees", "Push your hips back.", "Sit back, like on a chair.");
+      fix(headDown, "head", "hdown", "head", "Look straight ahead.", "Lift your head up.");
+      corr.frame(active, t);
       if (!rep) {
         if (m.thigh <= 20) downStart = null; else if (downStart === null) downStart = t;
         if (m.thigh < 15 && m.heel !== null) heelBase = 0.8 * heelBase + 0.2 * m.heel; // keep the flat-foot baseline fresh between reps
@@ -518,15 +572,15 @@
 
         if (!rep.up && m.thigh < rep.max - 10) {
           rep.up = true; rep.low = m.thigh;
-          if (rep.max < depth && rep.max >= 40 && !learning) { rep.faults.add("depth"); rep.shallow = true; lastSaid.warn = t; say("Bend your knees more. Go lower.", 3, true); }
+          if (rep.max < depth && rep.max >= 40 && !learning) { rep.faults.add("depth"); rep.shallow = true; corr.mark(t); say("Go a bit lower.", 3, true); }
         } else if (rep.up) {
           rep.low = Math.min(rep.low, m.thigh);
           if (m.thigh > rep.low + 8) rep.up = false; // went back down
         }
-        if (rep.faults.has("depth") && m.thigh >= depth) { rep.faults.delete("depth"); rep.shallow = false; say("That's it.", 3); }
+        if (rep.faults.has("depth") && m.thigh >= depth) { rep.faults.delete("depth"); rep.shallow = false; say("Good.", 3); }
         if (rep.shallow && rep.up && !parts.length) parts.push("knee");
       }
-      live = { parts, idx: m.idx, dir: m.dir, torso: m.torso, idealLean, lean: m.lean, thigh: m.thigh, depth, inRep: !!rep,
+      live = { parts, cue: corr.shown, idx: m.idx, dir: m.dir, torso: m.torso, idealLean, lean: m.lean, thigh: m.thigh, depth, inRep: !!rep,
         u: Math.max(0, Math.min(1, m.thigh / 92)), shallow: !!(rep && rep.shallow) };
 
       if (rep && m.thigh < 20) { finishRep(t); downStart = null; }
@@ -627,15 +681,15 @@
       lost: "Move the phone back. I need your whole body, side-on.",
       turnCue: "Turn side-on to the phone.", setupCue: "Get into a plank, side-on, arms straight.",
       resumeCue: "Back into your plank when you're ready.",
-      depthCue: "Bend your elbows more. Chest lower.", depthTip: "Next set, go a little lower.", depthPart: "arm",
+      depthCue: "Go a bit lower.", depthTip: "Next set, go a little lower.", depthPart: "arm",
       returnCue: "Push all the way up.", returnTip: "Next set, straighten your arms at the top.",
-      slowCue: "Slower on the way down.",
+      slowCue: "Go down slower.",
       checks: [
-        { key: "sag", part: "hips", test: m => m.dev > 0.07, hold: 300, cue: "Hips sagging. Lift them in line.", tip: "Next set, squeeze your belly so your hips don't sag." },
-        { key: "pike", part: "hips", test: m => m.dev < -0.10, hold: 300, cue: "Hips too high. Lower them in line.", tip: "Next set, keep your hips in line with your shoulders." },
-        { key: "legs", part: "knee", test: (m, b, r, o) => !o.knees && m.kneeSeen && m.knee < 150, hold: 400, cue: "Legs straight. Lock your knees.", tip: "Next set, keep your legs straight and tight." },
-        { key: "hands", part: "forearm", test: m => m.elbow > 140 && Math.abs(m.hands) > 0.9, hold: 500, cue: "Wrists under your shoulders.", tip: "Next set, put your hands right under your shoulders." },
-        { key: "head", part: "head", test: m => m.head !== null && (m.head > 0.06 || m.head < -0.12), hold: 500, cue: "Keep your head in line with your back.", tip: "Next set, look at the floor just ahead of your hands." }],
+        { key: "sag", part: "hips", test: m => m.dev > 0.07, hold: 300, cue: "Lift your hips.", alt: "Squeeze your belly.", tip: "Next set, squeeze your belly so your hips don't sag." },
+        { key: "pike", part: "hips", test: m => m.dev < -0.10, hold: 300, cue: "Lower your hips.", alt: "Make a straight line.", tip: "Next set, keep your hips in line with your shoulders." },
+        { key: "legs", part: "knee", test: (m, b, r, o) => !o.knees && m.kneeSeen && m.knee < 150, hold: 400, cue: "Keep your legs straight.", alt: "Squeeze your knees.", tip: "Next set, keep your legs straight and tight." },
+        { key: "hands", part: "forearm", test: m => m.elbow > 140 && Math.abs(m.hands) > 0.9, hold: 500, cue: "Hands under your shoulders.", alt: "Move your hands back a bit.", tip: "Next set, put your hands right under your shoulders." },
+        { key: "head", part: "head", test: m => m.head !== null && (m.head > 0.06 || m.head < -0.12), hold: 500, cue: "Look at the floor.", alt: "Head in line with your back.", tip: "Next set, look at the floor just ahead of your hands." }],
       track: (r, m) => { r.bend = Math.max(r.bend || 0, m.bend); },
       log: r => ({ elbow: Math.round(180 - r.peak), bend: Math.round(r.bend || 0) })
     },
@@ -644,14 +698,14 @@
       lost: "Step back. I need to see you from head to hips.",
       turnCue: "Turn side-on to the phone.", setupCue: "Stand tall, side-on, arms straight down.",
       resumeCue: "Stand tall when you're ready.",
-      depthCue: "All the way up.", depthTip: "Next set, curl all the way up and squeeze.", depthPart: "forearm",
+      depthCue: "Curl all the way up.", depthTip: "Next set, curl all the way up and squeeze.", depthPart: "forearm",
       returnCue: "Lower all the way down.", returnTip: "Next set, straighten your arms fully at the bottom.",
-      slowCue: "Lower slower.",
+      slowCue: "Lower slowly.",
       base: list => ({ lean: avg(list, "lean") }),
       checks: [
-        { key: "swing", part: "back", test: (m, b) => Math.abs(m.lean - b.lean) > 12, hold: 200, cue: "Don't swing. Keep your back still.", tip: "Next set, stand still and lift with your arms only." },
-        { key: "drift", part: "arm", test: m => m.upper > 32, hold: 300, cue: "Elbows by your sides.", tip: "Next set, keep your elbows pinned to your sides." },
-        { key: "head", part: "head", test: m => m.neck !== null && m.neck > 40, hold: 600, cue: "Head up. Look forward.", tip: "Next set, keep your eyes forward." }],
+        { key: "swing", part: "back", test: (m, b) => Math.abs(m.lean - b.lean) > 12, hold: 200, cue: "Keep your body still.", alt: "Stand tall. Arms only.", tip: "Next set, stand still and lift with your arms only." },
+        { key: "drift", part: "arm", test: m => m.upper > 32, hold: 300, cue: "Elbows by your sides.", alt: "Pin your elbows in.", tip: "Next set, keep your elbows pinned to your sides." },
+        { key: "head", part: "head", test: m => m.neck !== null && m.neck > 40, hold: 600, cue: "Look straight ahead.", alt: "Lift your head up.", tip: "Next set, keep your eyes forward." }],
       log: r => ({ elbow: Math.round(180 - r.peak) })
     },
     press: {
@@ -659,14 +713,14 @@
       lost: "Step back. I need to see your hands and hips.",
       turnCue: "", setupCue: "Stand tall, weights at your shoulders.",
       resumeCue: "Stand tall when you're ready.",
-      depthCue: "All the way up. Straighten your arms.", depthTip: "Next set, press until your arms are straight.", depthPart: "forearm",
-      returnCue: "Bring them back to your shoulders.", returnTip: "Next set, lower to shoulder height each rep.",
-      slowCue: "Lower slower.",
+      depthCue: "Arms all the way up.", depthTip: "Next set, press until your arms are straight.", depthPart: "forearm",
+      returnCue: "Back to your shoulders.", returnTip: "Next set, lower to shoulder height each rep.",
+      slowCue: "Lower slowly.",
       base: list => ({ lean: avg(list, "lean") }),
       checks: [
-        { key: "arch", part: "back", test: (m, b) => b.lean - m.lean > 10, hold: 300, cue: "Ribs down. Don't lean back.", tip: "Next set, squeeze your glutes so your back stays flat." },
-        { key: "path", part: "forearm", test: m => m.s > 70 && Math.abs(m.reach) > 0.45, hold: 300, cue: "Press straight up, over your head.", tip: "Next set, finish with the weights right above your shoulders." },
-        { key: "head", part: "head", test: m => m.neck !== null && m.neck > 40, hold: 600, cue: "Head up. Look forward.", tip: "Next set, keep your eyes forward." }],
+        { key: "arch", part: "back", test: (m, b) => b.lean - m.lean > 10, hold: 300, cue: "Don't lean back.", alt: "Squeeze your bum.", tip: "Next set, squeeze your glutes so your back stays flat." },
+        { key: "path", part: "forearm", test: m => m.s > 70 && Math.abs(m.reach) > 0.45, hold: 300, cue: "Press straight up.", alt: "Weights over your head.", tip: "Next set, finish with the weights right above your shoulders." },
+        { key: "head", part: "head", test: m => m.neck !== null && m.neck > 40, hold: 600, cue: "Look straight ahead.", alt: "Lift your head up.", tip: "Next set, keep your eyes forward." }],
       log: r => ({ height: Math.round(r.peak) })
     },
     lunge: {
@@ -674,14 +728,14 @@
       lost: "Step back. I need to see you head to toe.",
       turnCue: "Turn side-on to the phone.", setupCue: "Step one foot back into a split stance, side-on.",
       resumeCue: "Back into your split stance when you're ready.",
-      depthCue: "Bend your knees more. Back knee to the floor.", depthTip: "Next set, lower until your back knee nearly touches the floor.", depthPart: "knee",
+      depthCue: "Go a bit lower.", depthTip: "Next set, lower until your back knee nearly touches the floor.", depthPart: "knee",
       returnCue: "Stand all the way up.", returnTip: "Next set, come all the way up each rep.",
-      slowCue: "Slower on the way down.", doneExtra: "Switch legs for the next set.",
+      slowCue: "Go down slower.", doneExtra: "Switch legs for the next set.",
       checks: [
-        { key: "lean", part: "back", test: m => m.lean > 25, hold: 300, cue: "Back straight. Chest up.", tip: "Next set, keep your torso tall." },
-        { key: "knee", part: "shin", test: m => m.s > 40 && m.kneeOver !== null && m.kneeOver > 0.4, hold: 300, cue: "Front knee over your ankle, not past your toes.", tip: "Next set, take a longer step so your front knee stays over your ankle." },
-        { key: "heel", part: "foot", test: m => m.frontHeel !== null && m.frontHeel > 0.15, hold: 300, cue: "Front heel down.", tip: "Next set, keep your front foot flat." },
-        { key: "head", part: "head", test: m => m.neck !== null && m.neck > 45, hold: 600, cue: "Head up. Eyes forward.", tip: "Next set, keep your eyes forward." }],
+        { key: "lean", part: "back", test: m => m.lean > 25, hold: 300, cue: "Keep your chest up.", alt: "Stand tall.", tip: "Next set, keep your torso tall." },
+        { key: "knee", part: "shin", test: m => m.s > 40 && m.kneeOver !== null && m.kneeOver > 0.4, hold: 300, cue: "Knee over your ankle.", alt: "Take a longer step.", tip: "Next set, take a longer step so your front knee stays over your ankle." },
+        { key: "heel", part: "foot", test: m => m.frontHeel !== null && m.frontHeel > 0.15, hold: 300, cue: "Front heel down.", alt: "Press your front heel down.", tip: "Next set, keep your front foot flat." },
+        { key: "head", part: "head", test: m => m.neck !== null && m.neck > 45, hold: 600, cue: "Look straight ahead.", alt: "Lift your head up.", tip: "Next set, keep your eyes forward." }],
       track: (r, m) => { r.lean = Math.max(r.lean || 0, m.lean); },
       log: r => ({ knee: Math.round(180 - r.peak), lean: Math.round(r.lean || 0) })
     }
@@ -695,17 +749,12 @@
     const log = [], lastSaid = {}, faults = { depth: 0, return: 0 }, hold = {};
     let live = { parts: [] }, pendingFaults = new Set();
     spec.checks.forEach(c => { faults[c.key] = 0; });
-    const correct = (key, text, t) => {
-      if (rep) rep.faults.add(key); else pendingFaults.add(key);
-      if (lastSaid.warn !== undefined && t - lastSaid.warn < 1200) return;
-      if (lastSaid["f_" + key] !== undefined && t - lastSaid["f_" + key] < 2000) return;
-      lastSaid.warn = lastSaid["f_" + key] = t;
-      say(text, 3, true);
-    };
+    let corr = null;
     const tips = Object.assign({ depth: spec.depthTip, return: spec.returnTip }, ...spec.checks.map(c => ({ [c.key]: c.tip })));
     const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
     const pick = list => { const c = list.filter(x => x !== lastLine); lastLine = c[Math.floor(Math.random() * c.length)]; return lastLine; };
     const say = (text, pri, warn) => out.push({ type: "say", text, pri, warn: !!warn });
+    corr = createCorrector(say);
     const sayEvery = (key, ms, t, text, pri, warn) => {
       if (lastSaid[key] === undefined || t - lastSaid[key] >= ms) { lastSaid[key] = t; say(text, pri, warn); }
     };
@@ -720,6 +769,7 @@
       if (r.peak < spec.minPeak || t - r.t0 < 500) return;
       lastActivity = t;
       if (partial) { r.faults.add("return"); if (!opt.strict) say(spec.returnCue, 3, true); }
+      const better = corr.repDone(r.faults);
       const good = !opt.strict || r.faults.size === 0;
       if (good) { reps++; streak = 0; } else { misses++; streak++; }
       if (r.faults.size === 0) clean++;
@@ -731,18 +781,18 @@
       if (!good) {
         out.push({ type: "miss", misses });
         const fix = Object.assign({ depth: spec.depthCue, return: spec.returnCue }, ...spec.checks.map(c => ({ [c.key]: c.cue })));
-        say("Not counted. " + fix[[...r.faults][0]], 3, true);
+        say(r.faults.has("depth") || r.faults.has("return") ? "Not counted. " + fix[[...r.faults][0]] : "Not counted.", 3, true);
         if (streak >= MAX_MISSES) finishSet();
         return;
       }
       out.push({ type: "rep", reps, clean });
       if (reps >= target) return finishSet();
       const left = target - reps;
-      let text = (WORDS[reps] || String(reps)) + ".";
+      let text = (WORDS[reps] || String(reps)) + "." + (better ? " Good." : "");
       if (left === 2) text += " Two more.";
       if (left === 1) text += " Last one!";
       if (opt.tempo && fast && !r.faults.has("depth") && reps - slowAt >= 3) { slowAt = reps; text += " " + spec.slowCue; }
-      else if (left > 2 && r.faults.size === 0 && reps % 2 === 1) text += " " + pick(lines.good);
+      else if (!better && left > 2 && r.faults.size === 0 && reps % 2 === 1) text += " " + pick(lines.good);
       say(text, 2);
     }
 
@@ -800,23 +850,27 @@
 
       const s = m.s;
       // live form checks, every frame: each mistake that holds turns its body part red and is spoken, again while it lasts
-      const parts = [];
-      for (const c of spec.checks) if (held(hold, c.key, c.test(m, base, rep, opt), t, c.hold || 250)) { parts.push(c.part); correct(c.key, c.cue, t); }
+      const parts = [], active = [];
+      for (const c of spec.checks) if (held(hold, c.key, c.test(m, base, rep, opt), t, c.hold || 250)) {
+        parts.push(c.part); active.push([c.key, c.cue, c.alt]);
+        if (rep) rep.faults.add(c.key); else pendingFaults.add(c.key);
+      }
+      corr.frame(active, t);
       if (!rep) {
         if (s <= spec.end) downStart = null; else if (downStart === null) downStart = t;
         if (s > spec.start) { rep = { peak: s, peakAt: t, t0: downStart ?? t, turned: false, low: s, lowAt: t, faults: pendingFaults }; pendingFaults = new Set(); }
         else if (!parts.length) sayEvery("idle", 8000, Math.max(t, lastActivity), pick(lines.idle), 1);
-        if (!rep) { live = { parts, u: 0 }; return out; }
+        if (!rep) { live = { parts, cue: corr.shown, u: 0 }; return out; }
       }
       lastActivity = t;
       lastSaid.idle = t;
       if (s > rep.peak) { rep.peak = s; rep.peakAt = t; }
       if (spec.track) spec.track(rep, m, base);
-      live = { parts, u: Math.max(0, Math.min(1, (s - spec.end) / (spec.depth - spec.end))) };
+      live = { parts, cue: corr.shown, u: Math.max(0, Math.min(1, (s - spec.end) / (spec.depth - spec.end))) };
 
       if (!rep.turned && held(rep, "turnSince", s < rep.peak - spec.turn, t, 120)) {
         rep.turned = true; rep.low = s; rep.lowAt = t;
-        if (rep.peak < spec.depth && rep.peak >= spec.minPeak) { rep.faults.add("depth"); rep.shallow = true; lastSaid.warn = t; say(spec.depthCue, 3, true); }
+        if (rep.peak < spec.depth && rep.peak >= spec.minPeak) { rep.faults.add("depth"); rep.shallow = true; corr.mark(t); say(spec.depthCue, 3, true); }
       } else if (rep.turned) {
         if (s < rep.low) { rep.low = s; rep.lowAt = t; }
         if (held(rep, "riseSince", s > rep.low + spec.turn, t, 250)) {
@@ -830,7 +884,7 @@
           } else rep.turned = false;
         }
       }
-      if (rep.faults.has("depth") && s >= spec.depth) { rep.faults.delete("depth"); rep.shallow = false; say("That's it.", 3); }
+      if (rep.faults.has("depth") && s >= spec.depth) { rep.faults.delete("depth"); rep.shallow = false; say("Good.", 3); }
       if (rep.shallow && rep.turned && !parts.includes(spec.depthPart)) parts.push(spec.depthPart);
       if (s < spec.end) { finishRep(t, false); downStart = null; }
       return out;
@@ -891,37 +945,64 @@
   }
 
   /* One voice. Corrections cut in; late lines are dropped so speech matches movement. */
+  // a clear English voice: Indian English first, then UK or US English
+  function pickVoice(synth) {
+    let list = [];
+    try { list = (synth && synth.getVoices && synth.getVoices()) || []; } catch { }
+    const en = list.filter(v => /^en[-_]/i.test(v.lang || ""));
+    const lang = re => en.filter(v => re.test((v.lang || "").replace("_", "-")));
+    const best = l => l.find(v => v.localService) || l[0];
+    return best(lang(/^en-IN/i)) || en.find(v => /google uk english|google us english|samantha|daniel|karen|serena/i.test(v.name))
+      || best(lang(/^en-GB/i)) || best(lang(/^en-US/i)) || en[0] || null;
+  }
+  function tuneUtterance(u, rate, synth) {
+    const v = pickVoice(synth);
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-IN";
+    u.rate = rate;
+  }
+  const RATES = { slow: 0.8, normal: 0.95, fast: 1.1 };
+
+  /* Spoken cues. A cue that is playing is never cut off: the newest, most important one waits and plays
+     after a short pause. */
   function createVoice(synth, Utterance, now, onLine) {
-    let current = null, pending = null;
-    const api = { delay: null };
+    let current = null, pending = null, readyAt = 0, timerId = null;
+    const api = { delay: null, rate: RATES.slow, gap: 450 };
     function speak(item) {
       const u = new Utterance(item.text);
-      u.lang = "en-IN"; u.rate = item.rate; u.pitch = item.pitch;
+      tuneUtterance(u, api.rate * (item.rateK || 1), synth);
+      u.pitch = item.pitch || 1;
       const asked = now();
-      current = { u, pri: item.pri, at: asked };
+      current = { u, pri: item.pri, at: asked, max: 1500 + 60 * item.text.length / u.rate };
       const finished = () => {
         if (!current || current.u !== u) return;
-        current = null;
-        const next = pending; pending = null;
-        if (next && now() < next.expires) speak(next);
+        current = null; readyAt = now() + api.gap;
+        later();
       };
       u.onstart = () => { api.delay = Math.round(now() - asked); };
       u.onend = finished; u.onerror = finished;
       onLine(item);
       synth.speak(u);
     }
+    function flush() {
+      timerId = null;
+      if (current || !pending) return;
+      if (now() < readyAt) return later();
+      const next = pending; pending = null;
+      if (now() < next.expires) speak(next);
+    }
+    function later() { if (timerId === null && pending) timerId = setTimeout(flush, Math.max(30, readyAt - now())); }
     api.say = function (text, pri, opts) {
-      const item = Object.assign({ text, pri, rate: 1.1, pitch: 1, expires: now() + 900 }, opts);
-      if (current && now() - current.at > 6000) current = null; // browser never reported the end
-      if (!current) return speak(item);
-      if (pri > current.pri) { current = null; pending = null; synth.cancel(); return speak(item); }
-      if (pri >= 2 && (!pending || pri >= pending.pri)) pending = item;
+      const item = Object.assign({ text, pri, pitch: 1, expires: now() + 4000 }, opts);
+      if (current && now() - current.at > current.max) current = null; // browser never reported the end
+      if (!current && !pending && now() >= readyAt) return speak(item);
+      if (!pending || pri >= pending.pri) pending = item;
+      later();
     };
-    api.stop = () => { current = pending = null; synth.cancel(); };
+    api.stop = () => { current = pending = null; if (timerId !== null) clearTimeout(timerId); timerId = null; synth.cancel(); };
     return api;
   }
 
-  root.Coach = { createCoach, createRepCoach, createExerciseCoach, createDetector, SPECS, createSmoother, createVoice, measure, measurePushup, measureCurl, measurePress, measureLunge };
+  root.Coach = { createCoach, createRepCoach, createExerciseCoach, createDetector, SPECS, createSmoother, createVoice, pickVoice, tuneUtterance, RATES, measure, measurePushup, measureCurl, measurePress, measureLunge };
 })(typeof window === "undefined" ? globalThis : window);
 </script>
 
@@ -1170,6 +1251,180 @@
     }
   };
 
+
+  /* ---------- warm-up and cool-down moves ---------- */
+  const standY = () => 0.075 + B.shin + B.thigh;
+  // heel and toe from each shin's direction (works for a lifted foot too)
+  function footFrom(p, only) {
+    p.heel = p.heel || []; p.toe = p.toe || [];
+    for (let i = 0; i < 2; i++) {
+      if (only !== undefined && only !== i) continue;
+      const sd = norm(sub(p.an[i], p.kn[i])), fd = V(-sd.y, sd.x, 0);
+      p.heel[i] = add(add(p.an[i], mul(fd, -0.05)), mul(sd, 0.06));
+      const t = add(add(p.an[i], mul(fd, 0.17)), mul(sd, 0.06)); t.z += (i ? -1 : 1) * 0.03; p.toe[i] = t;
+    }
+  }
+  // put a hand on a target, as far as the arm reaches
+  function reach(p, i, target, hint) {
+    const s = p.sh[i], d = sub(target, s), L = B.ua + B.fa - 0.004;
+    const T = len(d) > L ? add(s, mul(norm(d), L)) : target;
+    p.el[i] = ik(s, T, B.ua, B.fa, norm(hint)); p.wr[i] = T;
+  }
+  function tall(p, hipC, lean) {
+    lean = lean || 0;
+    standingTop(p, hipC, add(hipC, mul(V(Math.sin(lean), Math.cos(lean), 0), B.torso)), 0);
+    p.el = []; p.wr = [];
+  }
+  const box = (x0, y0, z0, x1, y1, z1) => [V(x0, y0, z0), V(x1, y1, z1)];
+  function props(p, list) {
+    p.props = list;
+    p.propPts = [];
+    for (const [a, b] of list) for (const x of [a.x, b.x]) for (const y of [a.y, b.y]) for (const z of [a.z, b.z]) p.propPts.push(V(x, y, z));
+  }
+  const hang = (p, i) => { p.el[i] = add(p.sh[i], V(0.01, -B.ua, 0)); p.wr[i] = add(p.el[i], V(0.04, -B.fa, 0)); };
+
+  const WARM = {
+    march(u) {
+      const p = {}, a = 2 * Math.PI * u;
+      tall(p, V(0, standY(), 0));
+      p.kn = []; p.an = [];
+      for (let i = 0; i < 2; i++) {
+        const lift = Math.max(0, Math.sin(a + i * Math.PI)), th = R * 72 * lift, sh = R * 12 * lift;
+        p.kn[i] = add(p.hip[i], V(Math.sin(th) * B.thigh, -Math.cos(th) * B.thigh, 0));
+        p.an[i] = add(p.kn[i], V(-Math.sin(sh) * B.shin, -Math.cos(sh) * B.shin, 0));
+        const f = -R * 38 * Math.sin(a + i * Math.PI); // each arm swings against its own leg
+        p.el[i] = add(p.sh[i], V(Math.sin(f) * B.ua, -Math.cos(f) * B.ua, 0));
+        const g = f + R * 75;
+        p.wr[i] = add(p.el[i], V(Math.sin(g) * B.fa, -Math.cos(g) * B.fa, 0));
+      }
+      footFrom(p);
+      return p;
+    },
+    armcircle(u) {
+      const p = {}, a = 2 * Math.PI * u;
+      tall(p, V(0, standY() - 0.005, 0));
+      p.an = [V(0, 0.075, 0.14), V(0, 0.075, -0.14)];
+      p.kn = p.an.map((x, i) => ik(p.hip[i], x, B.thigh, B.shin, V(1, 0, 0)));
+      footFrom(p);
+      for (let i = 0; i < 2; i++) {
+        const d = norm(V(0.42 * Math.cos(a), 0.42 * Math.sin(a) + 0.04, i ? -1 : 1));
+        p.el[i] = add(p.sh[i], mul(d, B.ua)); p.wr[i] = add(p.sh[i], mul(d, B.ua + B.fa));
+      }
+      return p;
+    },
+    hipcircle(u) {
+      const p = {}, a = 2 * Math.PI * u, r = 0.065, y = standY() - 0.035;
+      const hipC = V(r * Math.cos(a), y, r * Math.sin(a)), top = V(0, y + B.torso, 0);
+      standingTop(p, hipC, add(hipC, mul(norm(sub(top, hipC)), B.torso)), 0);
+      p.el = []; p.wr = [];
+      p.an = [V(0, 0.075, 0.15), V(0, 0.075, -0.15)];
+      p.kn = p.an.map((x, i) => ik(p.hip[i], x, B.thigh, B.shin, V(1, 0, 0)));
+      footFrom(p);
+      for (let i = 0; i < 2; i++) { const s = i ? -1 : 1; reach(p, i, add(p.hip[i], V(0.01, 0.09, s * 0.05)), V(-0.4, 0, s)); }
+      return p;
+    },
+    halfsquat(u) { return POSE.squat(u * 0.55); },
+    wallpush(u) {
+      const p = {}, a = R * mix(17, 31, u), W = 0.98;
+      const dir = V(Math.sin(a), Math.cos(a), 0), base = V(0, 0.075, 0);
+      const hipC = add(base, mul(dir, B.shin + B.thigh));
+      tall(p, hipC, a);
+      const an = [V(0, 0.075, 0.12), V(0, 0.075, -0.12)];
+      feet(p, an, 0.12 * u);
+      p.kn = an.map(x => add(x, mul(dir, B.shin)));
+      for (let i = 0; i < 2; i++) { const s = i ? -1 : 1; reach(p, i, V(W - 0.03, 1.3, s * 0.21), V(-0.2, -1, s * 0.7)); }
+      props(p, [box(W, 0, -0.55, W + 0.08, 1.95, 0.55)]);
+      return p;
+    },
+    thigh(u) {
+      const p = {}, k = ease(Math.min(1, u * 1.15));
+      tall(p, V(0, standY() - 0.006, 0), R * 3 * k);
+      p.an = [null, V(0, 0.075, -0.1)];
+      p.kn = [null, ik(p.hip[1], p.an[1], B.thigh, B.shin, V(1, 0, 0))];
+      const th = -R * 6 * k, ph = R * 158 * k;
+      p.kn[0] = add(p.hip[0], V(Math.sin(th) * B.thigh, -Math.cos(th) * B.thigh, -0.03 * k));
+      p.an[0] = add(p.kn[0], V(-Math.sin(ph) * B.shin, -Math.cos(ph) * B.shin, 0));
+      footFrom(p);
+      const hangW = add(p.sh[0], V(0.04, -(B.ua + B.fa - 0.02), 0));
+      const grab = add(p.an[0], V(0.03, 0.01, 0.04));
+      reach(p, 0, add(hangW, mul(sub(grab, hangW), k)), V(-0.5, -0.2, 1));
+      reach(p, 1, V(0.40, 1.12, -0.22), V(0, -1, -0.6));
+      props(p, [box(0.42, 0, -0.6, 0.5, 1.95, 0.35)]);
+      return p;
+    },
+    hamstring(u) {
+      const p = {}, k = ease(u);
+      const front = V(0.44, 0.075, 0.105), back = V(-0.02, 0.075, -0.105);
+      const hx = 0.06 - 0.09 * k, L = B.thigh + B.shin - 0.012, dx = front.x - hx;
+      const hipC = V(hx, 0.075 + Math.sqrt(Math.max(0.05, L * L - dx * dx)), 0);
+      tall(p, hipC, R * mix(4, 42, k));
+      p.an = [front, back];
+      p.kn = [add(p.hip[0], mul(norm(sub(front, p.hip[0])), B.thigh)), ik(p.hip[1], back, B.thigh, B.shin, V(1, 0, 0))];
+      footFrom(p, 1);
+      p.heel[0] = V(front.x - 0.03, 0.015, front.z); p.toe[0] = V(front.x + 0.13, 0.14, front.z + 0.03);
+      for (let i = 0; i < 2; i++) { const s = i ? -1 : 1; reach(p, i, add(p.hip[i], V(0.03, 0.09, s * 0.05)), V(-0.4, 0, s)); }
+      return p;
+    },
+    chest(u) {
+      const p = {}, k = ease(u);
+      const hipC = V(0.07 * k, standY() - 0.01, 0);
+      tall(p, hipC, R * 7 * k);
+      p.an = [V(0.13 * k, 0.075, 0.12), V(-0.05, 0.075, -0.12)];
+      p.kn = p.an.map((x, i) => ik(p.hip[i], x, B.thigh, B.shin, V(1, 0, 0)));
+      footFrom(p);
+      const E = V(-0.02, standY() - 0.01 + B.torso - 0.03, 0.5);
+      p.el[0] = add(p.sh[0], mul(norm(sub(E, p.sh[0])), B.ua));
+      p.wr[0] = add(p.el[0], V(0, B.fa, 0));
+      hang(p, 1);
+      props(p, [box(-0.07, 0, 0.53, 0.03, 2.0, 0.62)]);
+      return p;
+    },
+    child(u) {
+      const p = {}, k = ease(u);
+      p.kn = [V(0, 0.06, 0.1), V(0, 0.06, -0.1)];
+      p.an = [V(-B.shin + 0.01, 0.07, 0.09), V(-B.shin + 0.01, 0.07, -0.09)];
+      p.heel = p.an.map(a => add(a, V(0.01, 0.05, 0)));
+      p.toe = p.an.map(a => add(a, V(-0.15, -0.05, 0)));
+      const th = R * mix(0, 68, k), hipC = V(-Math.sin(th) * B.thigh, 0.06 + Math.cos(th) * B.thigh, 0);
+      const al = -R * 8 * k;
+      standingTop(p, hipC, add(hipC, V(Math.cos(al) * B.torso, Math.sin(al) * B.torso, 0)), 0);
+      const hd = norm(V(1, mix(0.15, -0.75, k), 0)), hc = add(p.neck, mul(hd, 0.14));
+      p.head = V(hc.x, Math.max(0.1, hc.y), 0);
+      p.el = []; p.wr = [];
+      const wx = p.shC.x + mix(0.0, 0.53, k);
+      for (let i = 0; i < 2; i++) { const s = i ? -1 : 1; reach(p, i, V(wx, 0.03, s * 0.17), V(-0.6, 0.4, s * 0.3)); }
+      return p;
+    },
+    breathe(u) {
+      const p = {}, k = u;
+      tall(p, V(0, standY() - 0.004, 0));
+      p.an = [V(0, 0.075, 0.12), V(0, 0.075, -0.12)];
+      p.kn = p.an.map((x, i) => ik(p.hip[i], x, B.thigh, B.shin, V(1, 0, 0)));
+      footFrom(p);
+      const f = R * mix(6, 150, k);
+      for (let i = 0; i < 2; i++) {
+        const d = norm(V(Math.sin(f), -Math.cos(f), (i ? -1 : 1) * 0.18));
+        p.el[i] = add(p.sh[i], mul(d, B.ua)); p.wr[i] = add(p.el[i], mul(d, B.fa));
+      }
+      return p;
+    }
+  };
+  const move = (name, pose, timing, glow, extra) => Object.assign({ name, pose, muscles: [], timing, glow: glow || {}, labels: [], mistakes: [], steps: [], setup: "", warm: true }, extra);
+  const WARM_EX = {
+    march: move("March on the spot", WARM.march, [["Keep marching", 1.4]], { thigh: 0.5 }, { loop: true }),
+    armcircle: move("Arm circles", WARM.armcircle, [["Keep circling", 1.6]], { delt: 0.9 }, { loop: true, view: "angled" }),
+    hipcircle: move("Hip circles", WARM.hipcircle, [["Keep circling", 3.2]], { glute: 0.6, core: 0.6 }, { loop: true, view: "angled" }),
+    halfsquat: move("Half squats", WARM.halfsquat, [["Go down slowly", 1.8], ["Pause", 0.3], ["Stand up", 1.4], ["Rest", 0.5]], { thigh: 0.7, glute: 0.7 }),
+    wallpush: move("Wall push-aways", WARM.wallpush, [["Lean in", 1.6], ["Pause", 0.3], ["Push away", 1.2], ["Rest", 0.5]], { chest: 0.8, upperarm: 0.6 }),
+    thigh: move("Thigh stretch", WARM.thigh, [["Hold your foot", 1.8], ["Hold and breathe", 4], ["Let go", 1.4], ["Rest", 0.6]], { thigh: 1 }),
+    hamstring: move("Hamstring stretch", WARM.hamstring, [["Lean forward", 2.2], ["Hold and breathe", 4], ["Come up", 1.8], ["Rest", 0.6]], { thigh: 0.9, glute: 0.4 }),
+    chest: move("Chest stretch", WARM.chest, [["Step through", 2], ["Hold and breathe", 4], ["Step back", 1.6], ["Rest", 0.6]], { chest: 1, delt: 0.6 }, { view: "angled" }),
+    child: move("Child's pose", WARM.child, [["Sit back", 2.6], ["Rest and breathe", 4], ["Come up", 2], ["Rest", 0.8]], { glute: 0.5, core: 0.5 }),
+    breathe: move("Slow breathing", WARM.breathe, [["Breathe in", 4], ["Hold", 0.6], ["Breathe out", 6], ["Pause", 0.4]], { chest: 0.6 }, { view: "angled" })
+  };
+
+  Object.assign(EX, WARM_EX);
+
   /* ---------- drawing ---------- */
   const VIEWS = { side: { yaw: 0, pitch: 8 }, angled: { yaw: -38, pitch: 12 }, front: { yaw: -78, pitch: 10 } };
 
@@ -1229,6 +1484,10 @@
 
   // u over one cycle, plus phase index and progress
   function cycle(ex, t) {
+    if (ex.loop) {
+      const total = ex.timing[0][1], tt = (t % total + total) % total;
+      return { u: tt / total, phase: 0, k: tt / total, total, pos: tt, loop: Math.floor(t / total) };
+    }
     const total = ex.timing.reduce((s, x) => s + x[1], 0);
     let tt = (t % total + total) % total, i = 0;
     while (tt > ex.timing[i][1]) { tt -= ex.timing[i][1]; i++; }
@@ -1268,6 +1527,20 @@
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       const c = project(V(-2.2, 0, i * 0.27), cam), d = project(V(2.2, 0, i * 0.27), cam);
       ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
+    }
+  }
+
+  function drawProps(ctx, p, cam) {
+    if (!p.props) return;
+    for (const [a, b] of p.props) {
+      const pts = [];
+      for (const x of [a.x, b.x]) for (const y of [a.y, b.y]) for (const z of [a.z, b.z]) pts.push(project(V(x, y, z), cam));
+      const hp = hull(pts);
+      ctx.save(); ctx.beginPath(); hp.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath();
+      const top = project(V((a.x + b.x) / 2, b.y, (a.z + b.z) / 2), cam), bot = project(V((a.x + b.x) / 2, a.y, (a.z + b.z) / 2), cam);
+      const g = ctx.createLinearGradient(top.x, top.y, bot.x, bot.y);
+      g.addColorStop(0, "#56646f"); g.addColorStop(1, "#3a454e");
+      ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = Math.max(1, cam.s * 0.004); ctx.strokeStyle = "#7a8a96"; ctx.stroke(); ctx.restore();
     }
   }
 
@@ -1416,8 +1689,9 @@
       const v = VIEWS[view];
       const key = [st.exercise, view, mi && mi[0], st.knees, w, h].join("|");
       if (key !== camKey) { cam = fitCam(ex, v, w, h, mi && mi[0], st.knees, st.compact ? h * 0.06 : mi ? Math.max(h * 0.2, 104 * ui) : h * 0.2); camKey = key; }
-      const p = ex.pose(c.u, mi && mi[0], st.knees);
+      const p = ex.pose(ex.loop && st.flip ? 1 - c.u : c.u, mi && mi[0], st.knees);
       drawFloor(ctx, cam, w, h);
+      drawProps(ctx, p, cam);
       // contact shadow
       const sh = project(V((p.hipC.x + p.an[0].x) / 2, 0, 0), cam);
       const g = ctx.createRadialGradient(sh.x, sh.y, 0, sh.x, sh.y, 0.7 * cam.s);
@@ -1425,7 +1699,7 @@
       ctx.save(); ctx.translate(sh.x, sh.y); ctx.scale(1, 0.18); ctx.translate(-sh.x, -sh.y);
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sh.x, sh.y, 0.7 * cam.s, 0, 7); ctx.fill(); ctx.restore();
 
-      const effort = c.phase === 0 || c.phase === 2 ? 0.5 + 0.5 * c.u : c.phase === 1 ? 1 : 0.2;
+      const effort = ex.loop ? 0.65 : c.phase === 0 || c.phase === 2 ? 0.5 + 0.5 * c.u : c.phase === 1 ? 1 : 0.2;
       const bad = {};
       if (mi && c.u > 0.25) bad[{ heel: "foot", kn: "thigh", el: "upperarm", wr: "forearm" }[mi[3]] || mi[3]] = true;
       drawFigure(ctx, p, cam, ex.glow, effort, bad);
@@ -1500,7 +1774,7 @@
         ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(bx + bw * c.pos / c.total, by + bh / 2, 5 * ui, 0, 7); ctx.fill();
         ctx.restore();
       }
-      lastInfo = { phase: ex.timing[c.phase][0], mistake: mi && mi[1], view };
+      lastInfo = { phase: ex.timing[c.phase][0], phaseIndex: c.phase, k: c.k, mistake: mi && mi[1], view };
     }
 
     // the correct-form figure at depth u (0 top, 1 bottom), to move in step with the person
@@ -1566,7 +1840,7 @@
 </script>
 
 <script type="module">
-const APP_VERSION = "2.0";
+const APP_VERSION = "2.1";
 const VERSION = "0.10.21"; // newer 1.x builds send usage metrics to Google
 const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@" + VERSION;
 const modelUrl = m => `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task`;
@@ -1608,18 +1882,18 @@ const PLAN = [
 ];
 const GOOD_SCORE = 60;
 const WARMUP = [
-  { name: "March on the spot", how: "Lift your knees and swing your arms. Easy pace.", s: 40 },
-  { name: "Arm circles", how: "Arms out to the sides. Small circles, then bigger.", s: 30, swap: "Change direction." },
-  { name: "Hip circles", how: "Hands on hips. Slow, big circles.", s: 30, swap: "Change direction." },
-  { name: "Half squats", how: "Slow and easy, only halfway down.", s: 30 },
-  { name: "Wall push-aways", how: "Hands on a wall at chest height. Lean in, push away.", s: 30 }
+  { anim: "march", name: "March on the spot", how: "Lift your knees and swing your arms. Easy pace.", s: 40 },
+  { anim: "armcircle", name: "Arm circles", how: "Arms out to the sides. Make slow circles.", s: 30, swap: "Now circle the other way." },
+  { anim: "hipcircle", name: "Hip circles", how: "Hands on your hips. Make slow, big circles.", s: 30, swap: "Now circle the other way." },
+  { anim: "halfsquat", name: "Half squats", how: "Bend your knees halfway, then stand up. Slow and easy.", s: 30 },
+  { anim: "wallpush", name: "Wall push-aways", how: "Hands on a wall at chest height. Lean in, then push away.", s: 30 }
 ];
 const COOLDOWN = [
-  { name: "Thigh stretch", how: "Hold a wall. Hold one foot behind you, knees together. Gentle.", s: 40, swap: "Switch legs." },
-  { name: "Hamstring stretch", how: "One heel forward, leg straight. Lean forward gently from the hips.", s: 40, swap: "Switch legs." },
-  { name: "Chest stretch", how: "Forearm on a door frame. Turn your chest away slowly.", s: 40, swap: "Switch sides." },
-  { name: "Child's pose", how: "Knees down, sit back on your heels, arms forward. Breathe slowly.", s: 40 },
-  { name: "Slow breathing", how: "Stand tall. Breathe in for four, out for six.", s: 30 }
+  { anim: "thigh", name: "Thigh stretch", how: "Hold a wall. Hold one foot behind you. Gentle.", s: 40, swap: "Now the other leg." },
+  { anim: "hamstring", name: "Hamstring stretch", how: "One heel forward, leg straight. Hands on hips. Lean forward gently.", s: 40, swap: "Now the other leg." },
+  { anim: "chest", name: "Chest stretch", how: "Forearm on a door frame. Step forward slowly.", s: 40, swap: "Now the other arm." },
+  { anim: "child", name: "Child's pose", how: "Knees down. Sit back on your heels. Reach your arms forward.", s: 40 },
+  { anim: "breathe", name: "Slow breathing", how: "Arms up as you breathe in. Arms down as you breathe out.", s: 30, sayPhases: ["Breathe in", "Breathe out"] }
 ];
 
 const $ = id => document.getElementById(id);
@@ -1630,6 +1904,7 @@ let exercise = "squat", view = null, mode = "correct", reading = false, installE
 
 const guide = Guide.createPlayer($("guide"), { exercise: "squat" });
 const mini = Guide.createPlayer($("mini"), { exercise: "squat", compact: true });
+const tPlayer = Guide.createPlayer($("tAnim"), { exercise: "march", compact: true });
 
 function beep(f = 880, len = 0.12) {
   if (!audio) return;
@@ -1638,11 +1913,14 @@ function beep(f = 880, len = 0.12) {
   osc.connect(gain).connect(audio.destination); osc.start(at); osc.stop(at + len);
 }
 function unlockAudio() { try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { } }
-function speak(text) {
+const voiceRate = () => Coach.RATES[$("vspeed").value] || Coach.RATES.slow;
+function speak(text, keep) {
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-IN"; u.rate = 1;
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  Coach.tuneUtterance(u, voiceRate(), speechSynthesis);
+  if (!keep) speechSynthesis.cancel();
+  speechSynthesis.speak(u);
 }
+speechSynthesis.getVoices?.(); // starts loading the voice list
 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
@@ -1801,7 +2079,7 @@ $("readSteps").onclick = () => {
   const text = [...$("steps").children].map((li, i) => `Step ${i + 1}. ${li.textContent}`).join(" ")
     + (ex ? " Watch out for: " + ex.mistakes.map(m => m[1]).join(", ") + "." : "");
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-IN"; u.rate = 0.95; u.onend = u.onerror = stopReading;
+  Coach.tuneUtterance(u, voiceRate(), speechSynthesis); u.onend = u.onerror = stopReading;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
   reading = true; $("readSteps").textContent = "Stop reading";
 };
@@ -1811,11 +2089,11 @@ $("modePick").onclick = e => { const b = e.target.closest("button"); if (!b) ret
 $("pushType").onchange = () => { saveSettings(); showGuide(); };
 
 // ---------- settings ----------
-const KEYS = ["target", "style", "facing", "model", "sets", "rest", "kg", "planRest"];
+const KEYS = ["target", "vspeed", "style", "facing", "model", "sets", "rest", "kg", "planRest"];
 const CHECKS = ["tempo", "strict", "warm"];
 function readSettings() {
   return {
-    exercise, target: Math.min(50, Math.max(1, +$("target").value || 10)), style: $("style").value, facing: $("facing").value, model: $("model").value,
+    exercise, target: Math.min(50, Math.max(1, +$("target").value || 10)), vspeed: $("vspeed").value, style: $("style").value, facing: $("facing").value, model: $("model").value,
     sets: Math.min(10, Math.max(1, Math.round(+$("sets").value) || 1)), rest: Math.min(600, Math.max(10, +$("rest").value || 60)),
     kg: Math.min(500, Math.max(0, +$("kg").value || 0)), tempo: $("tempo").checked, strict: $("strict").checked, warm: $("warm").checked,
     knees: $("pushType").value === "knees", planRest: Math.min(300, Math.max(20, +$("planRest").value || 60))
@@ -1837,7 +2115,7 @@ function runTimer(list, phase, onDone) {
   $("tPhase").textContent = phase;
   const T = timer = { i: -1, left: 0, paused: false, last: performance.now() };
   requestWake(T);
-  T.abort = () => { clearInterval(T.id); T.lock?.release().catch(() => { }); $("timer").hidden = true; if (timer === T) timer = null; };
+  T.abort = () => { clearInterval(T.id); tPlayer.stop(); T.lock?.release().catch(() => { }); $("timer").hidden = true; if (timer === T) timer = null; };
   const finish = () => { T.abort(); onDone(); };
   const next = () => {
     T.i++;
@@ -1847,6 +2125,9 @@ function runTimer(list, phase, onDone) {
     $("tStep").textContent = `${T.i + 1} of ${list.length}`;
     $("tName").textContent = m.name; $("tHow").textContent = m.how;
     $("tNext").textContent = list[T.i + 1] ? "Next: " + list[T.i + 1].name : phase === "Warm-up" ? "Next: your workout" : "Last one";
+    tPlayer.stop(); tPlayer.set({ exercise: m.anim, flip: false }); tPlayer.start(); tPlayer.pause(T.paused);
+    T.phase = ""; T.talkAt = performance.now() + 1500 + 90 * (m.name + m.how).length / voiceRate();
+    $("tMove").textContent = "";
     speak(`${m.name}. ${m.how}`);
   };
   const paint = () => {
@@ -1861,12 +2142,17 @@ function runTimer(list, phase, onDone) {
     const before = Math.ceil(T.left);
     T.left -= dt;
     const m = list[T.i];
-    if (m.swap && !T.swapped && T.left <= m.s / 2) { T.swapped = true; speak(m.swap); }
+    if (m.swap && !T.swapped && T.left <= m.s / 2) { T.swapped = true; speak(m.swap); if (Guide.EX[m.anim].loop) tPlayer.set({ flip: true }); }
+    const ph = tPlayer.info?.phase || "";
+    if (ph !== T.phase) {
+      T.phase = ph; $("tMove").textContent = ph;
+      if (m.sayPhases?.includes(ph) && now > T.talkAt && !speechSynthesis.speaking) speak(ph, true);
+    }
     if (Math.ceil(T.left) !== before && T.left > 0 && T.left <= 3) beep(660);
     if (T.left <= 0) { beep(990, 0.25); next(); }
     paint();
   }, 200);
-  $("tPause").onclick = () => { T.paused = !T.paused; $("tPause").textContent = T.paused ? "Resume" : "Pause"; if (T.paused) speechSynthesis.cancel(); };
+  $("tPause").onclick = () => { T.paused = !T.paused; tPlayer.pause(T.paused); $("tPause").textContent = T.paused ? "Resume" : "Pause"; if (T.paused) speechSynthesis.cancel(); };
   $("tSkip").onclick = () => { next(); paint(); };
   $("tEnd").onclick = () => { speechSynthesis.cancel(); finish(); };
   $("tPause").textContent = "Pause";
@@ -1911,6 +2197,7 @@ async function start(file, plan) {
   if (file) settings.facing = "environment"; // a saved video is shown as filmed, not mirrored
   const energy = settings.style === "energy";
   const voice = Coach.createVoice(speechSynthesis, SpeechSynthesisUtterance, () => performance.now(), i => setCue(i.text, i.warn));
+  voice.rate = voiceRate();
   unlockAudio();
   const s = session = { voice, stopped: false, test: !!file, workout, sets: workout.sets };
   guide.stop(); clearInterval(autoTimer);
@@ -2109,6 +2396,7 @@ function runSession(s, settings, model, source, energy) {
     if (settings.facing === "user") { ctx.translate(w, 0); ctx.scale(-1, 1); }
     ctx.drawImage(source, 0, 0, w, h);
     if (points) drawBody(points, coach ? coach.live : { parts: [] }, w, t);
+    if (coach && coach.live && coach.live.cue) setCue(coach.live.cue, true); // the fix stays on screen until it is made
     ctx.restore();
 
     // camera check: shown while setting up, spoken whenever the body is out of view
@@ -2135,7 +2423,7 @@ function runSession(s, settings, model, source, energy) {
     } else for (const e of coach.update(points, w, h, t)) {
       s.onEvent?.(Object.assign({ t }, e));
       if (e.type === "say" && e.warn) { beep(); setCue(e.text, true); }
-      if (e.type === "say") voice.say(e.text, e.pri, { warn: e.warn, rate: energy ? 1.2 : 1.0, pitch: energy ? 1.1 : 0.95 });
+      if (e.type === "say") voice.say(e.text, e.pri, { warn: e.warn, pitch: energy ? 1.08 : 0.95 });
       if (e.type === "rep") $("count").innerHTML = `${+e.reps}<small> / ${+block.target}</small>`;
       if (e.type === "miss") $("missed").textContent = e.misses + " not counted";
       if (e.type === "profile") { save("squat.profile", e.profile); $("learn").checked = false; }
