@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/npm/; style-src 'unsafe-inline'; connect-src https://cdn.jsdelivr.net/npm/ https://storage.googleapis.com/mediapipe-models/; img-src data: blob:; media-src blob:; worker-src blob:">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Squat Coach</title>
+<style>
+  :root{--bg:#0f1214;--card:#1a1f23;--line:#2c343a;--text:#f2f4f5;--dim:#9aa6ad;--go:#3ddc84;--warn:#ffb02e}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,system-ui,sans-serif}
+  main{max-width:460px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+  h1{margin:0 0 4px;font-size:28px}
+  p{margin:0 0 14px;color:var(--dim)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  label{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0}
+  select,input[type=number]{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px;min-width:150px}
+  button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:14px 18px;background:var(--line);color:var(--text)}
+  button.primary{width:100%;background:var(--go);color:#062b16;font-size:19px}
+  #live{position:fixed;inset:0;background:#000;display:none}
+  canvas{width:100%;height:100%;object-fit:contain}
+  #hud{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;padding:calc(10px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom))}
+  #top{display:flex;justify-content:space-between;align-items:flex-start}
+  #count{font-size:96px;font-weight:800;line-height:1;text-shadow:0 2px 10px #000}
+  #count small{font-size:28px;color:var(--dim)}
+  #stats{font-size:12px;text-align:right;background:#000a;padding:6px 8px;border-radius:8px;white-space:pre-line}
+  #cue{font-size:34px;font-weight:800;text-align:center;background:#000b;border-radius:14px;padding:12px;margin-bottom:10px}
+  #cue.warn{background:var(--warn);color:#241600}
+  #stop{pointer-events:auto;width:100%;background:#d94a4a}
+  #error{color:var(--warn)}
+</style>
+</head>
+<body>
+<main id="home">
+  <h1>Squat Coach</h1>
+  <p>Stand side-on to the phone, head to toe in view. Stop if anything hurts.</p>
+  <div class="card">
+    <label>Reps <input id="target" type="number" min="1" max="50" value="10" inputmode="numeric"></label>
+    <label>Trainer <select id="style"><option value="energy">High energy</option><option value="calm">Calm</option></select></label>
+    <label>Camera <select id="facing"><option value="user">Front</option><option value="environment">Back</option></select></label>
+    <label>Model <select id="model"><option value="full">Full (recommended)</option><option value="lite">Lite (fastest)</option><option value="heavy">Heavy (slow on most laptops)</option></select></label>
+    <label>Learn my depth first (3 squats) <input id="learn" type="checkbox"></label>
+    <p id="depthNote"></p>
+  </div>
+  <button class="primary" id="start">Start set</button>
+  <p id="error" role="alert"></p>
+  <div class="card">
+    <strong>Last sets</strong>
+    <p id="history">No sets yet.</p>
+    <button id="backup">Save backup</button>
+    <button id="reset">Reset my depth</button>
+  </div>
+</main>
+
+<section id="live">
+  <canvas id="view"></canvas>
+  <div id="hud">
+    <div id="top"><div id="count">0</div><div id="stats"></div></div>
+    <div><div id="cue">Loading…</div><button id="stop">Stop</button></div>
+  </div>
+</section>
+
+<script id="core">
+/* Squat rules. No camera or browser code here, so it can be tested alone. */
+(function (root) {
+  const SIDES = { L: [11, 23, 25, 27, 29, 31], R: [12, 24, 26, 28, 30, 32] };
+  const deg = r => r * 180 / Math.PI;
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  function measure(p, w, h) {
+    const score = s => s.slice(0, 4).reduce((t, i) => t + p[i].v, 0);
+    const [sh, hip, knee, ankle, heel, toe] = (score(SIDES.L) >= score(SIDES.R) ? SIDES.L : SIDES.R).map(i => p[i]);
+    const visible = [sh, hip, knee, ankle].every(q => q.v > 0.5 && q.x > 0 && q.x < w && q.y > 0 && q.y < h);
+    const torso = dist(sh, hip) || 1, shin = dist(knee, ankle) || 1;
+    return {
+      visible,
+      thigh: deg(Math.atan2(Math.abs(knee.x - hip.x), knee.y - hip.y)), // 0 standing, 90 parallel
+      lean: deg(Math.atan2(Math.abs(sh.x - hip.x), hip.y - sh.y)),
+      front: Math.abs(p[11].x - p[12].x) / torso,
+      heel: heel.v > 0.6 && toe.v > 0.6 ? (toe.y - heel.y) / shin : null
+    };
+  }
+
+  const LINES = {
+    energy: {
+      ready: ["I've got you. Let's go!", "Locked in. Start squatting!"],
+      good: ["Nice depth!", "That's it!", "Strong!", "Beautiful!", "Yes!"],
+      idle: ["Come on, next one!", "You've got this!", "Ready when you are!"],
+      done: "Set done. Great work!"
+    },
+    calm: {
+      ready: ["I can see you. Start when ready.", "Good position. Begin."],
+      good: ["Good depth.", "Well done.", "Smooth.", "Nice and steady."],
+      idle: ["Take a breath, then go.", "When you're ready."],
+      done: "Set complete. Well done."
+    }
+  };
+  const WORDS = ["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen","Twenty"];
+  const CALIB_REPS = 3;
+
+  function createCoach(opt) {
+    const lines = LINES[opt.style] || LINES.energy;
+    const target = opt.target || 10;
+    let depth = (opt.profile && opt.profile.depth) || 80;
+    let leanMax = (opt.profile && opt.profile.lean) || 50;
+    let learning = !!opt.learn, samples = [];
+    let phase = "setup", reps = 0, clean = 0, rep = null, standingSince = null, lostSince = null, frontSince = null;
+    let heelBase = 0, heelSamples = [], lastActivity = 0, lastLine = "", out = [];
+    const lastSaid = {}, faults = { depth: 0, lean: 0, heel: 0 };
+
+    const pick = list => { const c = list.filter(x => x !== lastLine); lastLine = c[Math.floor(Math.random() * c.length)]; return lastLine; };
+    const say = (text, pri, warn) => out.push({ type: "say", text, pri, warn: !!warn });
+    const sayEvery = (key, ms, t, text, pri, warn) => {
+      if (lastSaid[key] === undefined || t - lastSaid[key] >= ms) { lastSaid[key] = t; say(text, pri, warn); }
+    };
+    // true once a condition has held for ms milliseconds
+    const held = (obj, key, cond, t, ms) => {
+      if (!cond) { obj[key] = undefined; return false; }
+      if (obj[key] === undefined) obj[key] = t;
+      return t - obj[key] >= ms;
+    };
+
+    function finishRep(t) {
+      const r = rep; rep = null;
+      if (r.max < 40 || t - r.t0 < 600) return; // small knee bend or noise, not a squat
+      lastActivity = t;
+      if (learning) {
+        samples.push(r);
+        if (samples.length < CALIB_REPS) { say(WORDS[samples.length] + ".", 2); return; }
+        const mid = key => samples.map(s => s[key]).sort((a, b) => a - b)[1];
+        depth = Math.round(Math.min(95, Math.max(65, mid("max") - 6)));
+        leanMax = Math.round(Math.min(60, Math.max(40, mid("maxLean") + 10)));
+        learning = false;
+        out.push({ type: "profile", profile: { depth, lean: leanMax } });
+        say("Got your depth. Now the real set. " + target + " reps.", 2);
+        return;
+      }
+      reps++;
+      if (r.faults.size === 0) clean++;
+      r.faults.forEach(f => faults[f]++);
+      out.push({ type: "rep", reps, clean });
+      if (reps >= target) return finishSet();
+      const left = target - reps;
+      let text = (WORDS[reps] || String(reps)) + ".";
+      if (left === 2) text += " Two more.";
+      else if (left === 1) text += " Last one!";
+      else if (r.faults.size === 0 && reps % 2 === 1) text += " " + pick(lines.good);
+      say(text, 2);
+    }
+
+    function finishSet() {
+      phase = "done";
+      const worst = Object.keys(faults).sort((a, b) => faults[b] - faults[a])[0];
+      const tip = { depth: "Next set, go a little deeper.", lean: "Next set, keep your chest higher.", heel: "Next set, press through your heels." }[worst];
+      let text = lines.done + " " + clean + " clean out of " + reps + ".";
+      if (faults[worst]) text += " " + tip;
+      if (opt.lastClean !== undefined && reps === target && clean > opt.lastClean) text += " Better than last time.";
+      out.push({ type: "done", reps, clean, faults: Object.assign({}, faults) });
+      say(text, 3);
+    }
+
+    function update(points, w, h, t) {
+      out = [];
+      if (phase === "done") return out;
+      const m = points ? measure(points, w, h) : null;
+
+      if (!m || !m.visible) {
+        standingSince = null;
+        if (lostSince === null) lostSince = t;
+        if (t - lostSince > 700) rep = null;
+        if (t - lostSince > 1500) sayEvery("lost", 6000, t, "Step back. I need to see you head to toe.", 2, true);
+        return out;
+      }
+      lostSince = null;
+
+      const wrongWay = held(lastSaid, "frontHold", m.front > 0.55, t, 900);
+      if (wrongWay) {
+        rep = null; standingSince = null;
+        sayEvery("front", 6000, t, "Turn sideways.", 2, true);
+        return out;
+      }
+
+      if (phase === "setup") {
+        const standing = m.thigh < 20 && m.lean < 25 && m.front <= 0.55;
+        if (!standing) { standingSince = null; heelSamples = []; return out; }
+        if (standingSince === null) standingSince = t;
+        if (m.heel !== null) heelSamples.push(m.heel);
+        if (t - standingSince >= 1000) {
+          heelBase = heelSamples.length ? heelSamples.reduce((a, b) => a + b, 0) / heelSamples.length : 0;
+          phase = "active"; lastActivity = t;
+          say(learning ? "Show me three of your best squats." : pick(lines.ready), 2);
+        }
+        return out;
+      }
+
+      if (!rep) {
+        if (m.thigh > 30) rep = { max: m.thigh, maxLean: m.lean, low: m.thigh, up: false, faults: new Set(), t0: t };
+        else sayEvery("idle", 8000, Math.max(t, lastActivity), pick(lines.idle), 1);
+        if (!rep) return out;
+      }
+      lastActivity = t;
+      lastSaid.idle = t;
+      rep.max = Math.max(rep.max, m.thigh);
+      rep.maxLean = Math.max(rep.maxLean, m.lean);
+
+      if (!learning) {
+        // most important fault first; one cue per frame, once per rep
+        const heelUp = held(rep, "heelSince", m.heel !== null && m.heel - heelBase > 0.11, t, 250);
+        const leaning = held(rep, "leanSince", m.lean > leanMax, t, 200);
+        if (heelUp && !rep.faults.has("heel")) { rep.faults.add("heel"); say("Heels down.", 3, true); }
+        else if (leaning && !rep.faults.has("lean")) { rep.faults.add("lean"); say("Chest up.", 3, true); }
+
+        if (!rep.up && m.thigh < rep.max - 10) {
+          rep.up = true; rep.low = m.thigh;
+          if (rep.max < depth && rep.max >= 40) { rep.faults.add("depth"); say("Lower.", 3, true); }
+        } else if (rep.up) {
+          rep.low = Math.min(rep.low, m.thigh);
+          if (m.thigh > rep.low + 8) rep.up = false; // went back down
+        }
+        if (rep.faults.has("depth") && m.thigh >= depth) { rep.faults.delete("depth"); say("That's it.", 3); }
+      }
+
+      if (m.thigh < 20) finishRep(t);
+      return out;
+    }
+
+    return { update, get state() { return { phase, reps, clean, learning, depth, leanMax }; } };
+  }
+
+  /* One Euro filter: steadies still joints, stays quick on moving ones. */
+  function createSmoother() {
+    let prev = null, last = 0;
+    const alpha = (cut, dt) => 1 / (1 + 1 / (2 * Math.PI * cut * dt));
+    return function (points, t) {
+      if (!points) { prev = null; return null; }
+      const dt = Math.min(0.2, Math.max(0.001, (t - last) / 1000)); last = t;
+      if (!prev) return (prev = points.map(p => ({ x: p.x, y: p.y, v: p.v, dx: 0, dy: 0 })));
+      return (prev = points.map((p, i) => {
+        const q = prev[i], a = alpha(1, dt);
+        const dx = q.dx + a * ((p.x - q.x) / dt - q.dx), dy = q.dy + a * ((p.y - q.y) / dt - q.dy);
+        const k = alpha(1.5 + 0.02 * Math.hypot(dx, dy), dt);
+        return { x: q.x + k * (p.x - q.x), y: q.y + k * (p.y - q.y), v: p.v, dx, dy };
+      }));
+    };
+  }
+
+  /* One voice. Corrections cut in; late lines are dropped so speech matches movement. */
+  function createVoice(synth, Utterance, now, onLine) {
+    let current = null, pending = null;
+    const api = { delay: null };
+    function speak(item) {
+      const u = new Utterance(item.text);
+      u.lang = "en-IN"; u.rate = item.rate; u.pitch = item.pitch;
+      const asked = now();
+      current = { u, pri: item.pri, at: asked };
+      const finished = () => {
+        if (!current || current.u !== u) return;
+        current = null;
+        const next = pending; pending = null;
+        if (next && now() < next.expires) speak(next);
+      };
+      u.onstart = () => { api.delay = Math.round(now() - asked); };
+      u.onend = finished; u.onerror = finished;
+      onLine(item);
+      synth.speak(u);
+    }
+    api.say = function (text, pri, opts) {
+      const item = Object.assign({ text, pri, rate: 1.1, pitch: 1, expires: now() + 900 }, opts);
+      if (current && now() - current.at > 6000) current = null; // browser never reported the end
+      if (!current) return speak(item);
+      if (pri > current.pri) { current = null; pending = null; synth.cancel(); return speak(item); }
+      if (pri >= 2 && (!pending || pri >= pending.pri)) pending = item;
+    };
+    api.stop = () => { current = pending = null; synth.cancel(); };
+    return api;
+  }
+
+  root.Coach = { createCoach, createSmoother, createVoice, measure };
+})(typeof window === "undefined" ? globalThis : window);
+</script>
+
+<script type="module">
+const VERSION = "0.10.21"; // newer 1.x builds send usage metrics to Google
+const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@" + VERSION;
+const modelUrl = m => `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task`;
+const BONES = [[11,12],[11,23],[12,24],[23,24],[11,13],[13,15],[12,14],[14,16],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]];
+
+const $ = id => document.getElementById(id);
+const canvas = $("view"), ctx = canvas.getContext("2d");
+const video = Object.assign(document.createElement("video"), { muted: true, playsInline: true });
+let session = null, landmarker = null, loadedModel = null;
+
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
+
+function showHome() {
+  const list = load("squat.history", []);
+  $("history").textContent = list.length
+    ? list.slice(-5).reverse().map(s => `${new Date(s.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}: ${s.clean} clean of ${s.reps}`).join(" · ")
+    : "No sets yet.";
+  const p = load("squat.profile", null);
+  $("depthNote").textContent = p ? "Using your learned depth." : "Using standard depth (near knee level).";
+  const s = load("squat.settings", null);
+  if (s) for (const k of ["target", "style", "facing", "model"]) if (s[k]) $(k).value = s[k];
+}
+
+async function getModel(name) {
+  if (landmarker && loadedModel === name) return landmarker;
+  const { FilesetResolver, PoseLandmarker } = await import(CDN + "/vision_bundle.mjs");
+  const files = await FilesetResolver.forVisionTasks(CDN + "/wasm");
+  const make = delegate => PoseLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: modelUrl(name), delegate }, runningMode: "VIDEO", numPoses: 1
+  });
+  landmarker?.close();
+  try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
+  loadedModel = name;
+  return landmarker;
+}
+
+function setCue(text, warn) { $("cue").textContent = text; $("cue").className = warn ? "warn" : ""; }
+
+async function start() {
+  if (session) return;
+  $("error").textContent = "";
+  const settings = { target: Math.min(50, Math.max(1, +$("target").value || 10)), style: $("style").value, facing: $("facing").value, model: $("model").value };
+  save("squat.settings", settings);
+  const energy = settings.style === "energy";
+  const voice = Coach.createVoice(speechSynthesis, SpeechSynthesisUtterance, () => performance.now(), i => setCue(i.text, i.warn));
+  const s = session = { voice, stopped: false };
+  $("home").style.display = "none"; $("live").style.display = "block";
+  $("count").textContent = "0"; $("stats").textContent = "";
+  // must run inside the tap, or iPhone keeps the page silent
+  voice.say("Loading your coach.", 1);
+  setCue("Loading…");
+
+  try {
+    s.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: settings.facing, width: { ideal: 640 }, height: { ideal: 480 } } });
+    if (s.stopped) return release(s);
+    video.srcObject = s.stream; await video.play();
+    const model = await getModel(settings.model);
+    if (s.stopped) return release(s);
+    try { s.lock = await navigator.wakeLock?.request("screen"); } catch { }
+
+    const history = load("squat.history", []);
+    const coach = Coach.createCoach({
+      target: settings.target, style: settings.style, learn: $("learn").checked,
+      profile: load("squat.profile", null), lastClean: history.at(-1)?.clean
+    });
+    const smooth = Coach.createSmoother();
+    let lastTime = -1, frames = 0, since = performance.now(), fps = 0, busy = 0;
+    voice.say("Stand side on, head to toe in view.", 2);
+    setTimeout(() => { if (!s.stopped && voice.delay === null) $("cue").textContent = "No sound? Check the volume, or open this page in Chrome or Safari."; }, 4000);
+
+    const loop = () => {
+      if (s.stopped) return;
+      s.frame = requestAnimationFrame(loop);
+      if (video.readyState < 2 || video.currentTime === lastTime) return;
+      lastTime = video.currentTime;
+      const w = video.videoWidth, h = video.videoHeight, t = performance.now();
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      let raw;
+      try { raw = model.detectForVideo(video, t).landmarks[0]; }
+      catch (e) { fail(e); return; }
+      const points = smooth(raw && raw.map(p => ({ x: p.x * w, y: p.y * h, v: p.visibility ?? 0 })), t);
+      busy = 0.9 * busy + 0.1 * (performance.now() - t);
+
+      // draw the same frame the points came from, so picture and skeleton stay together
+      ctx.save();
+      if (settings.facing === "user") { ctx.translate(w, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(video, 0, 0, w, h);
+      if (points) {
+        ctx.strokeStyle = "#3ddc84"; ctx.lineWidth = Math.max(3, w / 160);
+        for (const [a, b] of BONES) if (points[a].v > 0.5 && points[b].v > 0.5) {
+          ctx.beginPath(); ctx.moveTo(points[a].x, points[a].y); ctx.lineTo(points[b].x, points[b].y); ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      for (const e of coach.update(points, w, h, t)) {
+        if (e.type === "say") voice.say(e.text, e.pri, { warn: e.warn, rate: energy ? 1.2 : 1.0, pitch: energy ? 1.1 : 0.95 });
+        if (e.type === "rep") $("count").textContent = e.reps;
+        if (e.type === "profile") { save("squat.profile", e.profile); $("learn").checked = false; }
+        if (e.type === "done") {
+          $("count").textContent = e.reps;
+          save("squat.history", history.concat({ at: Date.now(), reps: e.reps, clean: e.clean, faults: e.faults }).slice(-200));
+          $("stop").textContent = "Finish";
+        }
+      }
+
+      frames++;
+      if (t - since > 1000) { fps = Math.round(frames * 1000 / (t - since)); frames = 0; since = t; }
+      $("stats").textContent = `${fps} FPS\nframe ${Math.round(busy)} ms\nvoice ${voice.delay ?? "–"} ms`;
+    };
+    loop();
+  } catch (e) { if (!s.stopped) fail(e); }
+}
+
+function release(s) {
+  s.stream?.getTracks().forEach(t => t.stop());
+  s.lock?.release().catch(() => { });
+}
+
+function stop() {
+  const s = session; if (!s) return;
+  session = null; s.stopped = true;
+  cancelAnimationFrame(s.frame); release(s); s.voice.stop();
+  $("live").style.display = "none"; $("home").style.display = "block";
+  $("stop").textContent = "Stop";
+  showHome();
+}
+
+function fail(e) {
+  console.error(e);
+  stop();
+  $("error").textContent = e?.name === "NotAllowedError"
+    ? "Camera access was blocked. Allow the camera for this site, then tap Start again."
+    : "Could not start: " + (e?.message || e) + ". Check your internet connection and try again.";
+}
+
+$("start").onclick = start;
+$("stop").onclick = stop;
+$("reset").onclick = () => { try { localStorage.removeItem("squat.profile"); } catch { } showHome(); };
+$("backup").onclick = () => {
+  const data = JSON.stringify({ history: load("squat.history", []), profile: load("squat.profile", null) }, null, 2);
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([data], { type: "application/json" })), download: "squat-backup.json" });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
+showHome();
+</script>
+</body>
+</html>
