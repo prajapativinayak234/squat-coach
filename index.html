@@ -27,7 +27,7 @@
   .seg button[aria-pressed=true]{background:var(--line);color:var(--text)}
   .guide{padding:0;overflow:hidden}
   .guide .pad{padding:12px 14px 14px}
-  #guide{display:block;width:100%;aspect-ratio:4/3;background:#0d1114}
+  #guide{display:block;width:100%;aspect-ratio:1/1;max-height:62vh;background:#0d1114}
   ol{margin:8px 0 4px;padding-left:22px}
   ol li{margin:6px 0}
   ul.bad{margin:6px 0 0;padding-left:0;list-style:none}
@@ -801,7 +801,7 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       const k = mis === "shallow" ? u * 0.55 : u;
       p.wr = p.sh.map((s, i) => {
         const z = i ? -1 : 1;
-        return add(s, V(mix(0.07, 0.02, k), mix(0.13, 0.55, k), z * mix(0.22, -0.02, k)));
+        return add(s, V(mix(0.07, 0.02, k), mix(0.13, 0.566, k), z * mix(0.22, -0.02, k)));
       });
       p.el = p.sh.map((s, i) => ik(s, p.wr[i], B.ua, B.fa, norm(V(0.25, -1, i ? -1.5 : 1.5))));
       p.bells = "front";
@@ -1159,10 +1159,10 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
       const c = cycle(ex, t);
       const list = ex.mistakes;
       const mi = st.mode === "mistakes" ? list[c.loop % list.length] : null;
-      const view = (mi && mi[4] !== undefined) ? "angled" : st.view || ex.view || "side";
+      const view = (mi && mi[4] !== undefined) ? "front" : st.view || ex.view || "side";
       const v = VIEWS[view];
       const key = [st.exercise, view, mi && mi[0], st.knees, w, h].join("|");
-      if (key !== camKey) { cam = fitCam(ex, v, w, h, mi && mi[0], st.knees, st.compact ? h * 0.06 : h * 0.2); camKey = key; }
+      if (key !== camKey) { cam = fitCam(ex, v, w, h, mi && mi[0], st.knees, st.compact ? h * 0.06 : mi ? Math.max(h * 0.2, 104 * ui) : h * 0.2); camKey = key; }
       const p = ex.pose(c.u, mi && mi[0], st.knees);
       drawFloor(ctx, cam, w, h);
       // contact shadow
@@ -1240,7 +1240,8 @@ button.link { background: none; border: 0; color: inherit; text-decoration: unde
           ctx.fillStyle = i === c.phase ? (mi ? `rgb(${BAD})` : `rgb(${GOOD})`) : "rgba(255,255,255,0.14)";
           ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x + 1, by, sw - 2, bh, bh / 2) : ctx.rect(x + 1, by, sw - 2, bh); ctx.fill();
           ctx.fillStyle = i === c.phase ? "#fff" : "#7d8a93";
-          if (sw > 40 * ui) ctx.fillText(name + " " + s + "s", x + 2, by + bh + 4 * ui);
+          const label = name + " " + s + "s"; // keep the last label inside the picture
+          if (sw > 40 * ui) ctx.fillText(label, Math.min(x + 2, bx + bw - ctx.measureText(label).width), by + bh + 4 * ui);
           x += sw;
         });
         ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(bx + bw * c.pos / c.total, by + bh / 2, 5 * ui, 0, 7); ctx.fill();
